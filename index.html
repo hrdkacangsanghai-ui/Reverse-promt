@@ -11,10 +11,12 @@ body{background:#0a0a0a;color:#fff;min-height:100vh;padding:20px}
 header{text-align:center;padding:30px 0}
 header h1{font-size:32px;letter-spacing:-1px}
 header p{color:#888;margin-top:8px}
+.tabs{display:flex;background:#151515;border:1px solid #262626;border-radius:14px;padding:5px;margin-bottom:16px}
+.tabs button{flex:1;background:transparent;color:#888;border:none;padding:12px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px}
+.tabs button.active{background:#fff;color:#000}
 .card{background:#151515;border:1px solid #262626;border-radius:20px;padding:20px;margin-bottom:16px}
-.upload{border:2px dashed #333;border-radius:16px;padding:30px;text-align:center;cursor:pointer;transition:.2s}
-.upload:hover{border-color:#fff}
-.upload img{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
+.upload{border:2px dashed #333;border-radius:16px;padding:30px;text-align:center;cursor:pointer}
+.upload img,.upload video{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
 .upload span{color:#888;font-size:14px}
 .upload input{display:none}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -22,7 +24,8 @@ label{font-size:12px;color:#888;text-transform:uppercase;letter-spacing:1px;disp
 select,input[type=text]{width:100%;background:#0a0a0a;border:1px solid #333;color:#fff;padding:12px;border-radius:10px;outline:none;font-size:14px}
 select:focus,input:focus{border-color:#fff}
 .full{grid-column:span 2}
-button{width:100%;background:#fff;color:#000;border:none;padding:15px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
+.hidden{display:none}
+button{width:100%;background:#fff;color:#000;border:none;padding:15px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
 button:active{transform:scale(.98)}
 .result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.7;font-size:14px;white-space:pre-wrap;min-height:100px;color:#e5e5e5}
 .actions{display:flex;gap:10px;margin-top:12px}
@@ -35,13 +38,19 @@ button:active{transform:scale(.98)}
 <div class="container">
 <header>
 <h1>PROMPT EXTRACTOR</h1>
-<p>Upload foto, generate prompt-nya</p>
+<p>Upload foto atau video, generate prompt-nya</p>
 </header>
+
+<div class="tabs">
+<button id="tabFoto" class="active" onclick="switchMode('foto')">FOTO</button>
+<button id="tabVideo" onclick="switchMode('video')">VIDEO</button>
+</div>
 
 <div class="card">
 <label class="upload" id="drop">
-<img id="preview">
-<span id="uploadText">Klik untuk upload foto<br>atau drag & drop di sini</span>
+<img id="previewImg">
+<video id="previewVideo" controls></video>
+<span id="uploadText">Klik untuk upload<br>atau drag & drop di sini</span>
 <input type="file" id="file" accept="image/*">
 </label>
 </div>
@@ -51,76 +60,123 @@ button:active{transform:scale(.98)}
 <div>
 <label>Subjek</label>
 <select id="subject">
-<option value="a young man">Cowok Muda</option>
-<option value="a young woman">Cewek Muda</option>
-<option value="a man">Cowok Dewasa</option>
-<option value="a woman">Cewek Dewasa</option>
-<option value="a child">Anak Kecil</option>
-<option value="a couple">Sepasang Kekasih</option>
-<option value="a group of friends">Sekelompok Teman</option>
-<option value="a car">Mobil</option>
-<option value="a motorcycle">Motor</option>
-<option value="a landscape">Pemandangan</option>
-<option value="an animal">Hewan</option>
-<option value="a portrait">Portrait Orang</option>
+<option value="seorang pemuda">Cowok Muda</option>
+<option value="seorang gadis muda">Cewek Muda</option>
+<option value="seorang pria dewasa">Cowok Dewasa</option>
+<option value="seorang wanita dewasa">Cewek Dewasa</option>
+<option value="seorang anak kecil">Anak Kecil</option>
+<option value="sepasang kekasih">Sepasang Kekasih</option>
+<option value="sekelompok teman">Sekelompok Teman</option>
+<option value="sebuah mobil">Mobil</option>
+<option value="sebuah motor">Motor</option>
+<option value="sebuah pemandangan">Pemandangan</option>
+<option value="seekor hewan">Hewan</option>
+<option value="portrait seseorang">Portrait Orang</option>
 </select>
 </div>
 <div>
 <label>Gaya Visual</label>
 <select id="style">
-<option value="ultra realistic, 8k, highly detailed">Realistis</option>
-<option value="cinematic film still, movie quality">Cinematic</option>
-<option value="anime style, studio ghibli">Anime</option>
-<option value="3D render, pixar style">3D Pixar</option>
-<option value="vintage film photo, 90s aesthetic">Vintage 90s</option>
-<option value="editorial fashion photography">Fashion Editorial</option>
-<option value="hyperrealistic, DSLR photo">DSLR Photo</option>
+<option value="sangat realistis, sangat detail, kualitas 8k">Realistis</option>
+<option value="gaya sinematik seperti film, kualitas film">Cinematic</option>
+<option value="gaya anime, seperti studio ghibli">Anime</option>
+<option value="render 3D, gaya pixar">3D Pixar</option>
+<option value="foto film vintage, nuansa tahun 90an">Vintage 90s</option>
+<option value="fotografi fashion editorial">Fashion Editorial</option>
+<option value="foto DSLR hiper realistis">DSLR Photo</option>
 </select>
 </div>
 <div>
 <label>Angle Kamera</label>
 <select id="angle">
-<option value="close-up portrait">Close Up</option>
-<option value="medium shot, half body">Half Body</option>
-<option value="full body shot">Full Body</option>
-<option value="wide shot, showing environment">Wide Shot</option>
-<option value="low angle shot">Low Angle</option>
-<option value="selfie style">Selfie</option>
+<option value="close up wajah">Close Up</option>
+<option value="setengah badan">Half Body</option>
+<option value="seluruh badan">Full Body</option>
+<option value="sudut lebar, memperlihatkan lingkungan sekitar">Wide Shot</option>
+<option value="sudut dari bawah">Low Angle</option>
+<option value="gaya selfie">Selfie</option>
 </select>
 </div>
 <div>
 <label>Lighting</label>
 <select id="lighting">
-<option value="natural daylight, soft light">Siang Natural</option>
-<option value="golden hour, warm sunlight">Golden Hour</option>
-<option value="night, city lights, neon">Malam Neon</option>
-<option value="studio lighting, softbox">Studio</option>
-<option value="dramatic lighting, shadows">Dramatic</option>
-<option value="flash photography, direct flash">Flash Kamera</option>
+<option value="cahaya alami siang hari, cahaya lembut">Siang Natural</option>
+<option value="golden hour, sinar matahari hangat">Golden Hour</option>
+<option value="malam hari, lampu kota, neon">Malam Neon</option>
+<option value="pencahayaan studio, softbox">Studio</option>
+<option value="pencahayaan dramatis, bayangan tegas">Dramatic</option>
+<option value="foto flash langsung">Flash Kamera</option>
 </select>
 </div>
 <div>
 <label>Mood / Ekspresi</label>
 <select id="mood">
-<option value="confident, cool, looking at camera">Keren / Confident</option>
-<option value="smiling, happy, cheerful">Seneng / Senyum</option>
-<option value="serious, mysterious, intense">Serius / Misterius</option>
-<option value="sad, melancholic, emotional">Sedih</option>
-<option value="funny, silly, playful">Kocak / Lucu</option>
-<option value="elegant, luxurious, premium">Elegan / Mewah</option>
+<option value="percaya diri, keren, menatap kamera">Keren / Confident</option>
+<option value="tersenyum, bahagia, ceria">Seneng / Senyum</option>
+<option value="serius, misterius, intens">Serius / Misterius</option>
+<option value="sedih, melankolis, emosional">Sedih</option>
+<option value="lucu, konyol, ceria">Kocak / Lucu</option>
+<option value="elegan, mewah, premium">Elegan / Mewah</option>
 </select>
 </div>
 <div>
 <label>Latar / Background</label>
 <select id="bg">
-<option value="urban street, city background">Jalanan Kota</option>
-<option value="cafe, aesthetic interior">Cafe</option>
-<option value="nature, rice field, mountain">Alam / Sawah</option>
-<option value="beach, ocean, sunset">Pantai</option>
-<option value="plain studio background">Studio Polos</option>
-<option value="village, indonesian street">Kampung / Jalan Indo</option>
+<option value="jalan kota, latar perkotaan">Jalanan Kota</option>
+<option value="kafe, interior estetik">Cafe</option>
+<option value="alam, sawah, pegunungan">Alam / Sawah</option>
+<option value="pantai, laut, matahari terbenam">Pantai</option>
+<option value="latar studio polos">Studio Polos</option>
+<option value="kampung, jalanan indonesia">Kampung / Jalan Indo</option>
 </select>
 </div>
+
+<div id="videoOptions" class="hidden" style="display:contents">
+<div>
+<label>Gerakan Subjek</label>
+<select id="movement">
+<option value="diam, hanya sedikit bergerak">Diam / Sedikit Gerak</option>
+<option value="berjalan pelan ke arah kamera">Jalan ke Kamera</option>
+<option value="berlari, gerakan cepat">Lari / Cepat</option>
+<option value="berjoget, gerakan energik">Joget</option>
+<option value="berbicara ke kamera, lip sync">Ngomong ke Kamera</option>
+<option value="tertawa, gerakan spontan">Ketawa Spontan</option>
+<option value="menoleh, melihat sekeliling">Menoleh</option>
+</select>
+</div>
+<div>
+<label>Pergerakan Kamera</label>
+<select id="camMove">
+<option value="kamera diam, statis">Kamera Diam</option>
+<option value="kamera perlahan mendekat, zoom in">Zoom In Perlahan</option>
+<option value="kamera perlahan menjauh, zoom out">Zoom Out Perlahan</option>
+<option value="kamera bergerak mengelilingi subjek, orbit">Orbit / Muterin</option>
+<option value="kamera mengikuti subjek, tracking">Mengikuti Subjek</option>
+<option value="kamera goyang, gaya handheld">Handheld Goyang</option>
+</select>
+</div>
+<div>
+<label>Durasi / Suasana Video</label>
+<select id="duration">
+<option value="durasi 5 detik, video pendek">5 Detik</option>
+<option value="durasi 8 detik, video pendek">8 Detik</option>
+<option value="durasi 10 detik, video sinematik">10 Detik</option>
+<option value="video loop, berulang">Loop</option>
+<option value="gerakan slow motion, lambat dan halus">Slow Motion</option>
+</select>
+</div>
+<div>
+<label>Suara / Audio</label>
+<select id="audio">
+<option value="tanpa suara, hening">Tanpa Suara</option>
+<option value="dengan suara lingkungan sekitar">Suara Sekitar</option>
+<option value="dengan musik latar yang enerjik">Musik Enerjik</option>
+<option value="dengan dialog, orang berbicara">Ada Dialog</option>
+<option value="dengan efek suara yang lucu">Efek Suara Lucu</option>
+</select>
+</div>
+</div>
+
 <div class="full">
 <label>Detail Tambahan (Opsional)</label>
 <input type="text" id="extra" placeholder="Contoh: pakai jaket hitam, rambut gondrong, bawa kopi">
@@ -140,18 +196,41 @@ button:active{transform:scale(.98)}
 </div>
 
 <script>
+let mode = 'foto';
 const file = document.getElementById('file');
-const preview = document.getElementById('preview');
+const previewImg = document.getElementById('previewImg');
+const previewVideo = document.getElementById('previewVideo');
 const uploadText = document.getElementById('uploadText');
 const drop = document.getElementById('drop');
+function switchMode(m){
+mode = m;
+document.getElementById('tabFoto').classList.toggle('active', m === 'foto');
+document.getElementById('tabVideo').classList.toggle('active', m === 'video');
+document.getElementById('videoOptions').classList.toggle('hidden', m !== 'video');
+file.setAttribute('accept', m === 'video' ? 'video/*' : 'image/*');
+previewImg.style.display = 'none';
+previewVideo.style.display = 'none';
+previewVideo.src = '';
+uploadText.style.display = 'block';
+uploadText.innerHTML = m === 'video' ? 'Klik untuk upload video<br>atau drag & drop di sini' : 'Klik untuk upload foto<br>atau drag & drop di sini';
+file.value = '';
+}
 drop.addEventListener('click', () => file.click());
 drop.addEventListener('dragover', e => { e.preventDefault(); });
 drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
 file.addEventListener('change', () => { if(file.files[0]) readFile(file.files[0]); });
 function readFile(f){
-const r = new FileReader();
-r.onload = e => { preview.src = e.target.result; preview.style.display = 'block'; uploadText.style.display = 'none'; };
-r.readAsDataURL(f);
+const url = URL.createObjectURL(f);
+if(mode === 'video'){
+previewVideo.src = url;
+previewVideo.style.display = 'block';
+previewImg.style.display = 'none';
+} else {
+previewImg.src = url;
+previewImg.style.display = 'block';
+previewVideo.style.display = 'none';
+}
+uploadText.style.display = 'none';
 }
 function generate(){
 const s = document.getElementById('subject').value;
@@ -161,9 +240,18 @@ const l = document.getElementById('lighting').value;
 const m = document.getElementById('mood').value;
 const b = document.getElementById('bg').value;
 const ex = document.getElementById('extra').value;
-let p = `A photo of ${s}, ${a}, ${m}, ${b}, ${l}, ${st}`;
-if(ex) p += `, ${ex}`;
-p += `, sharp focus, high quality, professional photography`;
+let p = '';
+if(mode === 'video'){
+const mv = document.getElementById('movement').value;
+const cm = document.getElementById('camMove').value;
+const d = document.getElementById('duration').value;
+const au = document.getElementById('audio').value;
+p = `Buatkan video ${st} yang menampilkan ${s}, dengan pengambilan ${a}, ${m}, berlatar ${b}, ${l}. Subjek ${mv}, ${cm}, ${d}, ${au}.`;
+} else {
+p = `Buatkan foto ${st} yang menampilkan ${s}, dengan pengambilan ${a}, ${m}, berlatar ${b}, ${l}.`;
+}
+if(ex) p += ` Detail tambahan: ${ex}.`;
+p += ` Fokus tajam, kualitas tinggi, hasil profesional.`;
 document.getElementById('output').innerText = p;
 }
 function copyPrompt(){
