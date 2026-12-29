@@ -16,11 +16,13 @@ header p{color:#888;margin-top:8px;font-size:14px}
 .upload img,.upload video{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
 .upload span{color:#888;font-size:14px}
 .upload input{display:none}
-.status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px}
+.status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px;word-break:break-word}
 .result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:120px;color:#e5e5e5}
 .actions{display:flex;gap:10px;margin-top:12px}
 .actions button{flex:1;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px}
 .actions button:last-child{background:#222;color:#fff;border:1px solid #333}
+.mode-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.mode-row select,.mode-row button{background:#1b1b1b;color:#fff;border:1px solid #333;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
 @media(max-width:600px){header h1{font-size:24px}}
 </style>
 </head>
@@ -30,20 +32,30 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <h1>PROMPT EXTRACTOR</h1>
 <p>Upload foto atau video, prompt otomatis keluar. Gratis, tanpa key.</p>
 </header>
+
 <div class="card">
 <label class="upload" id="drop">
-<img id="previewImg">
-<video id="previewVideo" controls></video>
+<img id="previewImg" alt="Preview">
+<video id="previewVideo" controls playsinline muted></video>
 <span id="uploadText">Klik untuk upload foto / video</span>
 <input type="file" id="file" accept="image/*,video/*">
 </label>
-<div class="status" id="status">Siap, silahkan upload</div>
+<div class="status" id="status">Siap, silakan upload</div>
 </div>
+
 <div class="card">
+<div class="mode-row">
+<select id="mode">
+<option value="auto">Mode: Otomatis (Foto/Video)</option>
+<option value="photo">Mode: Prompt Foto</option>
+<option value="video">Mode: Prompt Video</option>
+</select>
+<button type="button" id="retryBtn">Generate Ulang</button>
+</div>
 <div class="result" id="output">Prompt akan muncul di sini...</div>
 <div class="actions">
-<button id="copyBtn">Copy Prompt</button>
-<button id="downloadBtn">Download</button>
+<button type="button" id="copyBtn">Copy Prompt</button>
+<button type="button" id="downloadBtn">Download</button>
 </div>
 </div>
 </div>
@@ -51,45 +63,102 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <script type="module">
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
 
-// Pastikan model diambil dari CDN/HuggingFace, bukan mencari file lokal di GitHub Pages
 env.allowLocalModels = false;
+env.useBrowserCache = true;
 
-let basePrompt = '';
 let captioner = null;
-let lastCaption = '';
+let loadingPromise = null;
+let lastImageUrl = '';
+let lastIsVideo = false;
+let lastMeta = null;
 
-const file = document.getElementById('file');
+const fileInput = document.getElementById('file');
+const dropZone = document.getElementById('drop');
 const previewImg = document.getElementById('previewImg');
 const previewVideo = document.getElementById('previewVideo');
 const uploadText = document.getElementById('uploadText');
 const statusEl = document.getElementById('status');
 const outputEl = document.getElementById('output');
+const modeEl = document.getElementById('mode');
 
-document.getElementById('drop').addEventListener('dragover', e => e.preventDefault());
-document.getElementById('drop').addEventListener('drop', e => {
+dropZone.addEventListener('dragover', e => e.preventDefault());
+dropZone.addEventListener('drop', e => {
   e.preventDefault();
-  const f = e.dataTransfer.files[0];
-  if (f) readFile(f);
+  const f = e.dataTransfer.files?.[0];
+  if (f) handleFile(f);
 });
-file.addEventListener('change', () => {
-  if (file.files[0]) readFile(file.files[0]);
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files?.[0];
+  if (f) handleFile(f);
 });
+
+function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal })
+    .finally(() => clearTimeout(timer));
+}
 
 async function loadAI() {
   if (captioner) return captioner;
-  statusEl.innerText = 'Memuat AI pertama kali, tunggu 10-30 detik...';
-  captioner = await pipeline('image-to-text', 'Xenova/vit-gpt2-image-captioning');
-  statusEl.innerText = 'AI sudah siap';
-  return captioner;
+  if (loadingPromise) return loadingPromise;
+
+  loadingPromise = (async () => {
+    statusEl.innerText = 'Menghubungkan ke AI...';
+    const pipe = await pipeline('image-to-text', 'Xenova/vit-gpt2-image-captioning', {
+      progress_callback: (p) => {
+        const name = p.file ? p.file.split('/').pop() : 'model';
+        if (p.status === 'progress' && p.total) {
+          const pct = Math.min(100, Math.round((p.loaded / p.total) * 100));
+          statusEl.innerText = `Download ${name}: ${pct}%`;
+        } else if (p.status === 'initiate' || p.status === 'download') {
+          statusEl.innerText = `Menyiapkan ${name}...`;
+        }
+      }
+    });
+    captioner = pipe;
+    statusEl.innerText = 'AI siap dipakai';
+    return captioner;
+  })();
+
+  try {
+    return await loadingPromise;
+  } catch (err) {
+    loadingPromise = null;
+    throw err;
+  }
 }
 
-function compress(dataUrl) {
+function getImageMeta(dataUrl, duration = null) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 32;
+      c.height = 32;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, 32, 32);
+      const data = ctx.getImageData(0, 0, 32, 32).data;
+      let r = 0, g = 0, b = 0, n = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i]; g += data[i + 1]; b += data[i + 2];
+      }
+      r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+      const brightness = (r + g + b) / 3;
+      const tone = brightness > 175 ? 'cerah/terang' : brightness < 75 ? 'gelap/moody' : 'seimbang';
+      const ratio = img.width > img.height ? 'landscape' : img.height > img.width ? 'portrait' : 'square';
+      resolve({ width: img.width, height: img.height, ratio, tone, rgb: `rgb(${r},${g},${b})`, duration });
+    };
+    img.src = dataUrl;
+  });
+}
+
+function compressForAI(dataUrl) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       const max = 384;
-      let w = img.width;
-      let h = img.height;
+      let w = img.width, h = img.height;
       if (w > max || h > max) {
         if (w > h) { h = Math.round(h * max / w); w = max; }
         else { w = Math.round(w * max / h); h = max; }
@@ -104,97 +173,160 @@ function compress(dataUrl) {
   });
 }
 
-async function readFile(f) {
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    const dataUrl = e.target.result;
-    if (f.type.startsWith('video')) {
-      previewVideo.src = dataUrl;
-      previewVideo.style.display = 'block';
-      previewImg.style.display = 'none';
-      const v = document.createElement('video');
-      v.src = dataUrl;
-      v.muted = true;
-      v.currentTime = 0.5;
-      v.onseeked = async () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = v.videoWidth;
-        canvas.height = v.videoHeight;
-        canvas.getContext('2d').drawImage(v, 0, 0);
-        await analyze(canvas.toDataURL('image/jpeg'), true);
-      };
-    } else {
+async function handleFile(f) {
+  uploadText.style.display = 'none';
+  statusEl.innerText = 'Membaca file...';
+
+  const objectUrl = URL.createObjectURL(f);
+  if (f.type.startsWith('video')) {
+    previewVideo.src = objectUrl;
+    previewVideo.style.display = 'block';
+    previewImg.style.display = 'none';
+
+    const v = document.createElement('video');
+    v.src = objectUrl;
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+
+    v.onloadedmetadata = () => {
+      v.currentTime = Math.min(0.5, Math.max(0.1, (v.duration || 1) * 0.15));
+    };
+    v.onseeked = async () => {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth || 640;
+      c.height = v.videoHeight || 360;
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      const frameUrl = c.toDataURL('image/jpeg', 0.85);
+      const meta = await getImageMeta(frameUrl, Number((v.duration || 0).toFixed(1)));
+      await runPipeline(frameUrl, true, meta);
+    };
+    v.onerror = () => {
+      statusEl.innerText = 'Gagal membaca frame video, coba file lain.';
+    };
+  } else {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const dataUrl = e.target.result;
       previewImg.src = dataUrl;
       previewImg.style.display = 'block';
       previewVideo.style.display = 'none';
-      await analyze(dataUrl, false);
-    }
-  };
-  reader.readAsDataURL(f);
-  uploadText.style.display = 'none';
-}
-
-async function translateToId(text) {
-  try {
-    const res = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=en|id');
-    const data = await res.json();
-    return data.responseData.translatedText;
-  } catch (e) {
-    return text;
+      const meta = await getImageMeta(dataUrl, null);
+      await runPipeline(dataUrl, false, meta);
+    };
+    reader.readAsDataURL(f);
   }
 }
 
-async function expandPrompt(captionId, isVideo) {
+async function translateToId(textEn) {
   try {
-    const q = isVideo
-      ? 'Buatkan PROMPT VIDEO detail Bahasa Indonesia dari deskripsi ini: ' + captionId + '. Tambahkan detail masuk akal: baju, rambut, makeup, aksesoris, pose, background, lighting, kamera, gerakan video. Tulis hanya promptnya, jangan ulang-ulang kata.'
-      : 'Buatkan PROMPT FOTO detail Bahasa Indonesia dari deskripsi ini: ' + captionId + '. Tambahkan detail masuk akal: baju, rambut, makeup, aksesoris, pose, background, lighting, kamera. Tulis hanya promptnya, jangan ulang-ulang kata.';
-    const res = await fetch('https://text.pollinations.ai/openai', {
+    const res = await fetchWithTimeout(
+      'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(textEn) + '&langpair=en|id',
+      {},
+      8000
+    );
+    const data = await res.json();
+    const out = data?.responseData?.translatedText;
+    return out && !/MYMEMORY WARNING/i.test(out) ? out : textEn;
+  } catch {
+    return textEn;
+  }
+}
+
+function buildFallbackPrompt(captionId, isVideo, meta) {
+  const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
+  const subject = captionId || `subjek dengan komposisi ${meta?.ratio || 'natural'}`;
+  const lighting = meta?.tone ? `pencahayaan ${meta.tone}` : 'pencahayaan natural';
+  if (isVid) {
+    return `${subject}, framing ${meta?.ratio || 'portrait'}, ${lighting}, gerakan subjek halus dan natural, pergerakan kamera perlahan (slow pan/push-in), detail tajam, tekstur realistis, kualitas sinematik tinggi.`;
+  }
+  return `${subject}, framing ${meta?.ratio || 'portrait'}, ${lighting}, detail pakaian dan rambut rapi, ekspresi natural, latar belakang bersih dengan depth of field lembut, foto tajam realistis, kualitas tinggi.`;
+}
+
+async function expandPrompt(captionId, isVideo, meta) {
+  const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
+  const q = isVid
+    ? `Buatkan 1 paragraf PROMPT VIDEO detail dalam Bahasa Indonesia berdasarkan: "${captionId}". Sertakan detail masuk akal (pakaian, rambut, makeup/ekspresi, latar, pencahayaan, kamera, gerakan). Tulis hanya prompt-nya saja.`
+    : `Buatkan 1 paragraf PROMPT FOTO detail dalam Bahasa Indonesia berdasarkan: "${captionId}". Sertakan detail masuk akal (pakaian, rambut, makeup/ekspresi, latar, pencahayaan, kamera). Tulis hanya prompt-nya saja.`;
+
+  try {
+    const res = await fetchWithTimeout('https://text.pollinations.ai/openai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'openai', messages: [{ role: 'user', content: q }], temperature: 0.3, max_tokens: 400 })
-    });
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [{ role: 'user', content: q }],
+        temperature: 0.35,
+        max_tokens: 350
+      })
+    }, 12000);
     const data = await res.json();
-    if (data.choices) return data.choices[0].message.content;
-    throw new Error('err');
-  } catch (e) {
-    if (isVideo) return 'Buatkan video yang sangat realistis dan sangat detail yang menampilkan ' + captionId + ', gerakan natural, kamera bergerak perlahan, pencahayaan bagus, kualitas tinggi.';
-    return 'Buatkan foto yang sangat realistis dan sangat detail yang menampilkan ' + captionId + ', pencahayaan bagus, fokus tajam, kualitas tinggi.';
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    if (text) return text.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
+  } catch {
+    // jatuh ke fallback lokal
   }
+  return buildFallbackPrompt(captionId, isVid, meta);
 }
 
-async function analyze(imageUrl, isVideo) {
+async function runPipeline(imageUrl, isVideo, meta) {
+  lastImageUrl = imageUrl;
+  lastIsVideo = isVideo;
+  lastMeta = meta;
+
+  let captionEn = '';
+  let usedLocalAI = false;
+
   try {
-    statusEl.innerText = 'AI di HP kamu sedang melihat foto...';
     const pipe = await loadAI();
-    const small = await compress(imageUrl);
-    const result = await pipe(small);
-    const captionEn = result[0].generated_text;
-    lastCaption = await translateToId(captionEn);
-    statusEl.innerText = 'Membuat prompt detail...';
-    basePrompt = await expandPrompt(lastCaption, isVideo);
-    basePrompt = basePrompt.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
-    outputEl.innerText = basePrompt;
-    statusEl.innerText = 'Selesai! Terbaca: ' + lastCaption;
-  } catch (e) {
-    statusEl.innerText = 'Gagal: ' + e.message + ', coba upload lagi';
+    statusEl.innerText = 'AI sedang menganalisis gambar...';
+    const small = await compressForAI(imageUrl);
+    const res = await pipe(small);
+    captionEn = res?.[0]?.generated_text || '';
+    usedLocalAI = Boolean(captionEn);
+  } catch (err) {
+    statusEl.innerText = `AI lokal gagal (${err.message}), pakai mode fallback...`;
   }
+
+  const captionId = captionEn ? await translateToId(captionEn) : '';
+  statusEl.innerText = 'Menyusun prompt...';
+  const finalPrompt = await expandPrompt(captionId, isVideo, meta);
+
+  outputEl.innerText = finalPrompt;
+  statusEl.innerText = usedLocalAI
+    ? `Selesai (AI lokal) • Terbaca: ${captionId}`
+    : `Selesai (Mode fallback • ${meta?.ratio || 'auto'}, ${meta?.tone || 'normal'})`;
 }
 
-document.getElementById('copyBtn').addEventListener('click', () => {
-  navigator.clipboard.writeText(outputEl.innerText);
-  alert('Prompt tersalin!');
+document.getElementById('retryBtn').addEventListener('click', () => {
+  if (!lastImageUrl) {
+    statusEl.innerText = 'Upload foto atau video dulu.';
+    return;
+  }
+  runPipeline(lastImageUrl, lastIsVideo, lastMeta);
+});
+
+document.getElementById('copyBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(outputEl.innerText);
+    statusEl.innerText = 'Prompt berhasil disalin.';
+  } catch {
+    statusEl.innerText = 'Gagal menyalin otomatis, blok teks manual.';
+  }
 });
 
 document.getElementById('downloadBtn').addEventListener('click', () => {
-  const blob = new Blob([outputEl.innerText], { type: 'text/plain' });
+  const blob = new Blob([outputEl.innerText], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'prompt.txt';
   a.click();
 });
 
-loadAI();
+// Preload ringan di background tanpa mematikan alur jika gagal
+loadAI().catch(() => {
+  statusEl.innerText = 'Siap upload (AI lokal akan dicoba saat upload).';
+});
 </script>
 </body>
 </html>
