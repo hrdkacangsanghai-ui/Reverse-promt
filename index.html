@@ -164,7 +164,7 @@ button:active{transform:scale:.98}
 <option value="foto ultra realistis, detail kulit sangat jelas, 8k">Ultra Realistis 8K</option>
 </select>
 </div>
-<div id="videoExtra" class="hidden" style="display:contents">
+<div id="videoExtra" style="display:none">
 <div>
 <label>Gerakan Video</label>
 <select id="gerak">
@@ -246,8 +246,14 @@ previewVideo.style.display = 'none';
 }
 uploadText.style.display = 'none';
 }
-function buildTemplate(){
-const base = document.getElementById('base').value;
+function cleanText(t){
+let out = t;
+out = out.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
+out = out.replace(/(\b\w+\b)(\s+\1\b)+/gi, '$1');
+return out;
+}
+function generate(){
+const base = document.getElementById('base').value.trim();
 const subject = document.getElementById('subject').value;
 const baju = document.getElementById('baju').value;
 const makeup = document.getElementById('makeup').value;
@@ -257,7 +263,7 @@ const pose = document.getElementById('pose').value;
 const bg = document.getElementById('bg').value;
 const lighting = document.getElementById('lighting').value;
 const kamera = document.getElementById('kamera').value;
-const extra = document.getElementById('extra').value;
+const extra = document.getElementById('extra').value.trim();
 let p = '';
 if(mode === 'video'){
 const gerak = document.getElementById('gerak').value;
@@ -268,45 +274,22 @@ p = `Buatkan foto yang sangat realistis dan sangat detail. Subjek: ${subject}. $
 }
 if(extra) p += ` Detail tambahan: ${extra}.`;
 p += ` Fokus tajam, detail kulit sangat jelas, kualitas tinggi, hasil profesional.`;
-return p;
-}
-async function generate(){
-const template = buildTemplate();
-statusEl.innerText = 'LLM sedang merapikan promptnya...';
-outputEl.innerText = template;
-basePrompt = template;
-try{
-const res = await fetch('https://text.pollinations.ai/openai', {
-method: 'POST',
-headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({
-model: 'openai',
-messages: [{ role: 'user', content: 'Ubah detail ini menjadi 1 prompt yang sangat detail, natural, dan enak dibaca dalam Bahasa Indonesia untuk di-generate di Gemini / AI gambar. Jangan ubah isinya, hanya rapikan bahasanya jadi lebih detail dan profesional. Detailnya: ' + template }],
-temperature: 0.3,
-max_tokens: 700
-})
-});
-const data = await res.json();
-if(data.choices && data.choices[0]){
-basePrompt = data.choices[0].message.content;
-outputEl.innerText = basePrompt;
-statusEl.innerText = 'Selesai, prompt sudah dirapikan LLM.';
-} else {
-statusEl.innerText = 'Selesai, prompt dari template.';
-}
-} catch(e){
-statusEl.innerText = 'Selesai, prompt dari template.';
-}
+p = cleanText(p);
+basePrompt = p;
+outputEl.innerText = p;
+statusEl.innerText = 'Selesai, prompt sudah jadi tanpa LLM.';
 }
 function askChat(){
-const q = document.getElementById('chatInput').value;
+const q = document.getElementById('chatInput').value.trim();
 if(!q) return;
 if(!basePrompt){
 outputEl.innerText = 'Generate dulu ya.';
 return;
 }
-outputEl.innerText = basePrompt + ` Tambahan dari permintaan kamu: ${q}.`;
-basePrompt = outputEl.innerText;
+let updated = basePrompt + ` Tambahan dari permintaan kamu: ${q}.`;
+updated = cleanText(updated);
+basePrompt = updated;
+outputEl.innerText = updated;
 document.getElementById('chatInput').value = '';
 }
 function copyPrompt(){
