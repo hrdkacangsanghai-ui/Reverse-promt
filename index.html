@@ -10,6 +10,7 @@ body{background:#0b1218;color:#e6edf3;min-height:100vh;padding:18px}
 .app{max-width:680px;margin:0 auto}
 .topbar{background:#121c24;border:1px solid #223442;border-radius:16px;padding:16px;text-align:center;margin-bottom:14px}
 .topbar h1{font-size:20px;color:#34d399;letter-spacing:.3px}
+.topbar p{font-size:12px;color:#8fa3b5;margin-top:4px}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
 .tab{background:#15222c;color:#9fb3c8;border:1px solid #263a4a;border-radius:12px;padding:12px;font-weight:700;cursor:pointer;font-size:14px}
 .tab.active{background:#233848;color:#fff;border-color:#34d399}
@@ -27,19 +28,22 @@ body{background:#0b1218;color:#e6edf3;min-height:100vh;padding:18px}
 .btn:disabled{opacity:.65;cursor:not-allowed}
 .btn.secondary{background:#1b2b38;border-color:#314b5e;color:#e6edf3;margin-top:8px}
 .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
 .gen-controls{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:10px}
 .gen-controls select{background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px}
-textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px;line-height:1.75;min-height:130px}
+textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px;line-height:1.75;min-height:125px}
 .preview-box{margin-top:12px;background:#0e171e;border:1px solid #263a4a;border-radius:14px;min-height:240px;display:flex;align-items:center;justify-content:center;color:#8fa3b5;font-size:13px;overflow:hidden;padding:10px;text-align:center}
 .preview-box img{max-width:100%;max-height:420px;border-radius:10px;display:none}
-.note{color:#8fa3b5;font-size:12px;margin-top:8px;text-align:center}
-@media(max-width:560px){.grid,.row-actions,.gen-controls{grid-template-columns:1fr}}
+.note{color:#8fa3b5;font-size:12px;margin-top:8px;text-align:center;line-height:1.5}
+.pill{display:inline-block;background:#182b37;border:1px solid #2a4759;color:#93c5fd;font-size:11px;padding:4px 10px;border-radius:999px;margin-top:6px}
+@media(max-width:560px){.grid,.row-actions,.row-3,.gen-controls{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="app">
   <div class="topbar">
     <h1>Prompt Extractor Studio</h1>
+    <p>Gratis tanpa API key • Fokus ekstraksi prompt + render publik eksperimental</p>
   </div>
 
   <div class="tabs">
@@ -109,14 +113,21 @@ textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a
         </select>
         <button class="btn" id="btnGen">Generate Gambar</button>
       </div>
+      <div class="row-3">
+        <button class="btn secondary" id="btnCopyEn">Salin Prompt EN</button>
+        <button class="btn secondary" id="btnOpenTab" disabled>Buka di Tab Baru</button>
+        <button class="btn secondary" id="btnDownloadImg" disabled>Download Gambar</button>
+      </div>
     </div>
     <div class="card">
       <div class="preview-box" id="genBox">
         <span id="genPlaceholder">Hasil gambar akan muncul di sini</span>
         <img id="genResult" alt="Hasil">
       </div>
-      <button class="btn secondary" id="btnDownloadImg" style="display:none">Download Gambar</button>
-      <div class="note">Catatan: text-to-image publik tidak mengunci identitas wajah 100% seperti foto asli; jika sedang sibuk, klik Generate ulang.</div>
+      <div class="note">
+        <div>Mode eksperimental publik (tanpa key): endpoint gratis bisa memberi gaya semi-ilustrasi/watermark atau membatasi identitas wajah asli.</div>
+        <span class="pill" id="engineStatus">Engine: siap</span>
+      </div>
     </div>
   </section>
 </div>
@@ -133,6 +144,7 @@ tabs.forEach(t => t.addEventListener('click', () => {
 let currentDataUrl = '';
 let lastMeta = null;
 let lastGeneratedUrl = '';
+let lastEnglishPrompt = '';
 
 function bindUpload(inputId, imgId, textId, onLoaded) {
   const inp = document.getElementById(inputId);
@@ -290,48 +302,85 @@ function buildDetailedPrompt(meta, mode) {
   return normalizePromptConflict(base.join(', ') + '.');
 }
 
-async function callVisionAPI(dataUrl, meta, mode) {
-  return buildDetailedPrompt(meta, mode);
+function toEnglishCameraPrompt(idPrompt, preset) {
+  const base = idPrompt
+    .replace(/Subjek potret dengan komposisi/gi, 'portrait framing')
+    .replace(/mengenakan/gi, 'wearing')
+    .replace(/dilengkapi/gi, 'with')
+    .replace(/tatanan/gi, 'hairstyle')
+    .replace(/riasan/gi, 'makeup')
+    .replace(/berada di/gi, 'background')
+    .replace(/pencahayaan natural terang dan lembut/gi, 'soft natural daylight')
+    .replace(/pencahayaan low-key dramatis/gi, 'moody low-key lighting')
+    .replace(/tekstur pori kulit realistis, tanpa filter berlebihan/gi, 'visible skin pores, unedited');
+
+  const cam =
+    preset === 'editorial'
+      ? 'editorial magazine photo, 85mm lens, natural skin texture, no retouching, no watermark'
+      : preset === 'cinematic'
+        ? '35mm film still, natural grain, authentic shadows, no CGI, no watermark'
+        : 'candid smartphone camera photo, raw unedited portrait, realistic skin pores, slight imperfections, no illustration, no anime, no 3d, no watermark';
+
+  return `${base}, ${cam}`;
 }
 
-function getPresetGuard(preset) {
-  if (preset === 'editorial') {
-    return ', high-fashion editorial portrait photography, crisp 85mm lens, clean studio backdrop, natural skin pores, no illustration, no anime, no 3d render, no watermark, no text';
-  }
-  if (preset === 'cinematic') {
-    return ', cinematic film still photography, 35mm lens, natural color grading, realistic skin texture, no illustration, no anime, no 3d render, no watermark, no text';
-  }
-  return ', candid smartphone/DSLR portrait photography, natural skin pores, sharp eye focus, authentic fabric and jewelry detail, no illustration, no anime, no 3d render, no watermark, no text';
-}
-
-async function callImageAPI(prompt, width, height, preset) {
-  const seed = Math.floor(Math.random() * 1000000);
-  const cleaned = normalizePromptConflict(prompt);
-  const finalPrompt = `${cleaned}${getPresetGuard(preset)}`;
-  const url =
-    'https://image.pollinations.ai/prompt/' +
-    encodeURIComponent(finalPrompt) +
-    `?width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=false`;
-
+function loadImageWithTimeout(url, timeoutMs = 22000) {
   return new Promise((resolve, reject) => {
-    const testImg = new Image();
-    const timer = setTimeout(() => reject(new Error('Timeout memuat gambar')), 25000);
-    testImg.onload = () => {
+    const img = new Image();
+    const timer = setTimeout(() => reject(new Error('Timeout')), timeoutMs);
+    img.onload = () => {
       clearTimeout(timer);
       resolve(url);
     };
-    testImg.onerror = () => {
+    img.onerror = () => {
       clearTimeout(timer);
-      reject(new Error('Endpoint gambar gagal dimuat'));
+      reject(new Error('Gagal memuat'));
     };
-    testImg.src = url;
+    img.src = url;
   });
+}
+
+async function callImageAPI(prompt, width, height, preset, onStep) {
+  const seed = Math.floor(Math.random() * 1000000);
+  const cleaned = normalizePromptConflict(prompt);
+  const enPrompt = toEnglishCameraPrompt(cleaned, preset);
+  lastEnglishPrompt = enPrompt;
+
+  const candidates = [
+    {
+      name: 'Pollinations Flux',
+      url: `https://image.pollinations.ai/prompt/${encodeURIComponent(enPrompt)}?width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=false&model=flux`
+    },
+    {
+      name: 'Pollinations Default',
+      url: `https://image.pollinations.ai/prompt/${encodeURIComponent(enPrompt)}?width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=false`
+    },
+    {
+      name: 'Pollinations Compact',
+      url: `https://image.pollinations.ai/prompt/${encodeURIComponent(enPrompt.slice(0, 260))}?width=${Math.min(width, 768)}&height=${Math.min(height, 1024)}&seed=${seed}&nologo=true`
+    }
+  ];
+
+  let lastErr = null;
+  for (const c of candidates) {
+    try {
+      onStep?.(`Engine: mencoba ${c.name}...`);
+      const okUrl = await loadImageWithTimeout(c.url, 22000);
+      return { url: okUrl, engine: c.name };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(lastErr?.message || 'Semua endpoint publik gagal');
 }
 
 const btnAnalyze = document.getElementById('btnAnalyze');
 const outDesc = document.getElementById('outDesc');
 const btnCopy = document.getElementById('btnCopy');
+const btnCopyEn = document.getElementById('btnCopyEn');
+const btnOpenTab = document.getElementById('btnOpenTab');
 const btnDownloadImg = document.getElementById('btnDownloadImg');
+const engineStatus = document.getElementById('engineStatus');
 
 btnAnalyze.addEventListener('click', async () => {
   if (!currentDataUrl) {
@@ -344,7 +393,7 @@ btnAnalyze.addEventListener('click', async () => {
   try {
     const meta = lastMeta || await inspectDetailed(currentDataUrl);
     const mode = document.getElementById('styleMode').value;
-    outDesc.innerText = await callVisionAPI(currentDataUrl, meta, mode);
+    outDesc.innerText = buildDetailedPrompt(meta, mode);
   } finally {
     btnAnalyze.disabled = false;
     btnAnalyze.innerText = prev;
@@ -356,6 +405,18 @@ btnCopy.addEventListener('click', async () => {
     await navigator.clipboard.writeText(outDesc.innerText);
     btnCopy.innerText = 'Tersalin!';
     setTimeout(() => { btnCopy.innerText = 'Copy Prompt'; }, 1200);
+  } catch {}
+});
+
+btnCopyEn.addEventListener('click', async () => {
+  const p = document.getElementById('promptGen').value.trim();
+  const preset = document.getElementById('genPreset').value;
+  if (!p) return;
+  const en = toEnglishCameraPrompt(normalizePromptConflict(p), preset);
+  try {
+    await navigator.clipboard.writeText(en);
+    btnCopyEn.innerText = 'EN Tersalin!';
+    setTimeout(() => { btnCopyEn.innerText = 'Salin Prompt EN'; }, 1200);
   } catch {}
 });
 
@@ -381,7 +442,8 @@ document.getElementById('btnGen').addEventListener('click', async () => {
   if (!p) {
     ph.style.display = 'block';
     outImg.style.display = 'none';
-    btnDownloadImg.style.display = 'none';
+    btnOpenTab.disabled = true;
+    btnDownloadImg.disabled = true;
     ph.innerText = 'Isi prompt terlebih dahulu.';
     return;
   }
@@ -391,22 +453,32 @@ document.getElementById('btnGen').addEventListener('click', async () => {
   btn.innerText = 'Generating...';
   ph.style.display = 'block';
   outImg.style.display = 'none';
-  btnDownloadImg.style.display = 'none';
+  btnOpenTab.disabled = true;
+  btnDownloadImg.disabled = true;
   ph.innerText = 'Sedang membuat gambar...';
 
   try {
-    const imgUrl = await callImageAPI(p, w, h, preset);
-    lastGeneratedUrl = imgUrl;
-    outImg.src = imgUrl;
+    const res = await callImageAPI(p, w, h, preset, (msg) => {
+      engineStatus.innerText = msg;
+    });
+    lastGeneratedUrl = res.url;
+    outImg.src = res.url;
     outImg.style.display = 'block';
     ph.style.display = 'none';
-    btnDownloadImg.style.display = 'block';
+    btnOpenTab.disabled = false;
+    btnDownloadImg.disabled = false;
+    engineStatus.innerText = `Engine: ${res.engine} (berhasil)`;
   } catch (err) {
-    ph.innerText = `Gagal generate (${err.message}). Coba lagi beberapa saat.`;
+    ph.innerText = `Gagal generate (${err.message}). Gunakan Salin Prompt EN di generator eksternal atau coba lagi.`;
+    engineStatus.innerText = 'Engine: gagal / sibuk';
   } finally {
     btn.disabled = false;
     btn.innerText = prev;
   }
+});
+
+btnOpenTab.addEventListener('click', () => {
+  if (lastGeneratedUrl) window.open(lastGeneratedUrl, '_blank', 'noopener,noreferrer');
 });
 
 btnDownloadImg.addEventListener('click', () => {
