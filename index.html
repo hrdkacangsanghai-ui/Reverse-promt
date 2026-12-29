@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Prompt Extractor</title>
+<title>Prompt Extractor Studio</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{background:#0b1218;color:#e6edf3;min-height:100vh;padding:18px}
@@ -16,17 +16,21 @@ body{background:#0b1218;color:#e6edf3;min-height:100vh;padding:18px}
 .panel{display:none}
 .panel.active{display:block}
 .card{background:#121c24;border:1px solid #223442;border-radius:16px;padding:16px;margin-bottom:12px}
-.drop{border:2px dashed #22c55e;border-radius:14px;padding:24px;text-align:center;cursor:pointer;display:block;background:#0e171e}
+.drop{border:2px dashed #22c55e;border-radius:14px;padding:22px;text-align:center;cursor:pointer;display:block;background:#0e171e}
 .drop img{max-width:100%;max-height:300px;border-radius:10px;display:none;margin:0 auto 10px}
 .drop .title{color:#34d399;font-weight:700;font-size:15px}
 .drop .sub{color:#8fa3b5;font-size:12px;margin-top:4px}
 .drop input{display:none}
-.btn{width:100%;background:#1f6f4a;color:#ecfdf5;border:1px solid #34d399;border-radius:12px;padding:14px;font-weight:700;font-size:14px;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.grid input,.grid select{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:10px;padding:10px;font-size:12px}
+.btn{width:100%;background:#1f6f4a;color:#ecfdf5;border:1px solid #34d399;border-radius:12px;padding:13px;font-weight:700;font-size:14px;cursor:pointer}
 .btn.secondary{background:#1b2b38;border-color:#314b5e;color:#e6edf3;margin-top:8px}
-textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px;line-height:1.7;min-height:110px}
+.row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px;line-height:1.75;min-height:130px}
 .preview-box{margin-top:12px;background:#0e171e;border:1px solid #263a4a;border-radius:14px;min-height:240px;display:flex;align-items:center;justify-content:center;color:#8fa3b5;font-size:13px;overflow:hidden}
 .preview-box img{max-width:100%;max-height:360px;display:none}
 .note{color:#8fa3b5;font-size:12px;margin-top:8px;text-align:center}
+@media(max-width:560px){.grid,.row-actions{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -51,10 +55,28 @@ textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a
         <input type="file" id="fileDesc" accept="image/*">
       </label>
     </div>
-    <button class="btn" id="btnAnalyze">Analisis &amp; Deskripsikan Gambar</button>
-    <div class="card" style="margin-top:12px">
-      <div class="box" id="outDesc">Hasil deskripsi / prompt akan muncul di sini.</div>
-      <button class="btn secondary" id="btnSendGen">Kirim ke Tab Generate Gambar</button>
+
+    <div class="card">
+      <div class="grid">
+        <select id="styleMode">
+          <option value="foto">Output: Prompt Foto</option>
+          <option value="video">Output: Prompt Video</option>
+        </select>
+        <input id="inpOutfit" placeholder="Baju (opsional, mis: off-shoulder hitam)">
+        <input id="inpAcc" placeholder="Aksesori (mis: kalung liontin semanggi)">
+        <input id="inpHair" placeholder="Rambut (mis: bob cokelat tua)">
+        <input id="inpMakeup" placeholder="Makeup (mis: natural dewy, lip tint)">
+        <input id="inpBg" placeholder="Latar (mis: studio krem bokeh)">
+      </div>
+      <button class="btn" id="btnAnalyze">Analisis &amp; Deskripsikan Gambar</button>
+    </div>
+
+    <div class="card">
+      <div class="box" id="outDesc">Hasil deskripsi / prompt detail akan muncul di sini.</div>
+      <div class="row-actions">
+        <button class="btn secondary" id="btnCopy">Copy Prompt</button>
+        <button class="btn secondary" id="btnSendGen">Kirim ke Generate Gambar</button>
+      </div>
     </div>
   </section>
 
@@ -93,6 +115,7 @@ tabs.forEach(t => t.addEventListener('click', () => {
 }));
 
 let currentDataUrl = '';
+let lastMeta = null;
 
 function bindUpload(inputId, imgId, textId, onLoaded) {
   const inp = document.getElementById(inputId);
@@ -112,33 +135,132 @@ function bindUpload(inputId, imgId, textId, onLoaded) {
   });
 }
 
-bindUpload('fileDesc', 'imgDesc', 'textDesc', (url) => { currentDataUrl = url; });
+bindUpload('fileDesc', 'imgDesc', 'textDesc', async (url) => {
+  currentDataUrl = url;
+  lastMeta = await inspectDetailed(url);
+});
 bindUpload('fileGen', 'imgGen', 'textGen', () => {});
 
-async function callVisionAPI(dataUrl, meta) {
-  // Ganti dengan fetch() ke Worker/backend kamu sendiri agar ringan & akurat
-  return `Subjek potret dengan rasio ${meta.ratio}, pencahayaan ${meta.tone}, detail pakaian, rambut, dan aksesori siap dipoles.`;
+function median(arr) {
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)] ?? 0;
 }
 
-function inspectQuick(url) {
+function colorLabel(r, g, b, isHair = false) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const lum = (r + g + b) / 3;
+  const sat = max === 0 ? 0 : (max - min) / max;
+  if (isHair) {
+    if (lum < 68) return 'hitam pekat';
+    if (lum < 120 && sat < 0.35) return 'cokelat tua';
+    if (lum < 168 && sat < 0.35) return 'cokelat sedang';
+    return 'pirang / highlight';
+  }
+  if (lum < 56) return 'hitam / arang';
+  if (lum < 115 && sat < 0.25) return 'abu-abu gelap';
+  if (lum > 218 && sat < 0.18) return 'putih / krem terang';
+  if (sat < 0.18) return lum > 155 ? 'krem / abu-abu muda' : 'abu-abu netral';
+  let h = 0;
+  if (max === r) h = (g - b) / (max - min) + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / (max - min) + 2;
+  else h = (r - g) / (max - min) + 4;
+  h = (h * 60) % 360;
+  if (h < 18 || h >= 342) return lum < 95 ? 'merah marun' : 'merah / coral';
+  if (h < 42) return lum < 95 ? 'cokelat tua' : 'cokelat muda';
+  if (h < 68) return 'kuning / emas';
+  if (h < 165) return 'hijau';
+  if (h < 255) return 'biru';
+  return 'ungu';
+}
+
+function sampleBox(data, w, h, x0, y0, x1, y1) {
+  const sx0 = Math.floor(w * x0), sy0 = Math.floor(h * y0);
+  const sx1 = Math.ceil(w * x1), sy1 = Math.ceil(h * y1);
+  const rs = [], gs = [], bs = [], lums = [];
+  let hits = 0, total = 0;
+  for (let y = sy0; y < sy1; y++) {
+    for (let x = sx0; x < sx1; x++) {
+      const i = (y * w + x) * 4;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      rs.push(r); gs.push(g); bs.push(b);
+      const l = (r + g + b) / 3;
+      lums.push(l);
+      if (l > 215 || l < 50) hits++;
+      total++;
+    }
+  }
+  return {
+    r: median(rs), g: median(gs), b: median(bs),
+    lum: Math.round(median(lums)),
+    contrastHint: total ? hits / total : 0
+  };
+}
+
+function inspectDetailed(url) {
   return new Promise(res => {
     const im = new Image();
     im.onload = () => {
+      const w = 140;
+      const h = Math.max(80, Math.round((im.height / im.width) * w));
       const c = document.createElement('canvas');
-      c.width = 24; c.height = 24;
+      c.width = w; c.height = h;
       const ctx = c.getContext('2d');
-      ctx.drawImage(im, 0, 0, 24, 24);
-      const d = ctx.getImageData(0, 0, 24, 24).data;
-      let sum = 0;
-      for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i+1] + d[i+2]) / 3;
-      const avg = sum / (d.length / 4);
+      ctx.drawImage(im, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h).data;
+
+      const bgL = sampleBox(d, w, h, 0.03, 0.08, 0.20, 0.68);
+      const bgR = sampleBox(d, w, h, 0.80, 0.08, 0.97, 0.68);
+      const bg = bgL.lum >= bgR.lum ? bgL : bgR;
+      const hair = sampleBox(d, w, h, 0.34, 0.05, 0.66, 0.22);
+      const neck = sampleBox(d, w, h, 0.36, 0.55, 0.64, 0.72);
+      const outfit = sampleBox(d, w, h, 0.25, 0.73, 0.75, 0.95);
+
       res({
-        ratio: im.height > im.width ? 'portrait' : 'landscape',
-        tone: avg > 170 ? 'terang' : avg < 80 ? 'gelap' : 'seimbang'
+        ratio: im.height > im.width ? 'portrait (4:5 / 9:16)' : im.width > im.height ? 'landscape (16:9)' : 'square (1:1)',
+        bgColor: colorLabel(bg.r, bg.g, bg.b),
+        hairColor: colorLabel(hair.r, hair.g, hair.b, true),
+        outfitColor: colorLabel(outfit.r, outfit.g, outfit.b),
+        hasNeckAccent: neck.contrastHint > 0.14,
+        tone: bg.lum > 175 ? 'pencahayaan terang dan lembut' : bg.lum < 75 ? 'pencahayaan low-key dramatis' : 'pencahayaan natural seimbang'
       });
     };
     im.src = url;
   });
+}
+
+function buildDetailedPrompt(meta, mode) {
+  const outfit = document.getElementById('inpOutfit').value.trim()
+    || `pakaian bernuansa ${meta.outfitColor} dengan potongan leher/bahu rapi dan tekstur kain terlihat jelas`;
+  const acc = document.getElementById('inpAcc').value.trim()
+    || (meta.hasNeckAccent ? 'kalung rantai tipis dengan liontin kecil berdetail halus di leher' : 'aksesori minimalis yang selaras');
+  const hair = document.getElementById('inpHair').value.trim()
+    || `rambut ${meta.hairColor} tertata rapi dengan helai alami`;
+  const makeup = document.getElementById('inpMakeup').value.trim()
+    || 'makeup natural dewy, alis rapi, perona pipi lembut, dan warna bibir halus';
+  const bg = document.getElementById('inpBg').value.trim()
+    || `latar belakang ${meta.bgColor} bersih dengan bokeh lembut (shallow depth of field)`;
+
+  const base = [
+    `Subjek potret dengan komposisi ${meta.ratio}, fokus tajam pada mata dan ekspresi natural`,
+    `mengenakan ${outfit}`,
+    `dilengkapi ${acc}`,
+    `tatanan ${hair}`,
+    `riasan ${makeup}`,
+    `berada di ${bg}`,
+    `${meta.tone}, tekstur pori kulit realistis, tanpa filter berlebihan`
+  ];
+
+  if (mode === 'video') {
+    base.push('gerakan subjek halus dan konsisten, kamera bergerak perlahan (slow push-in), kualitas sinematik realistis');
+  } else {
+    base.push('hasil kamera profesional, warna akurat');
+  }
+  return base.join(', ') + '.';
+}
+
+async function callVisionAPI(dataUrl, meta, mode) {
+  // Ganti bagian ini jika nanti menghubungkan Worker / endpoint multimodal kamu sendiri
+  return buildDetailedPrompt(meta, mode);
 }
 
 const btnAnalyze = document.getElementById('btnAnalyze');
@@ -153,16 +275,31 @@ btnAnalyze.addEventListener('click', async () => {
   btnAnalyze.disabled = true;
   btnAnalyze.innerText = 'Menganalisis Detail...';
   try {
-    const meta = await inspectQuick(currentDataUrl);
-    outDesc.innerText = await callVisionAPI(currentDataUrl, meta);
+    const meta = lastMeta || await inspectDetailed(currentDataUrl);
+    const mode = document.getElementById('styleMode').value;
+    outDesc.innerText = await callVisionAPI(currentDataUrl, meta, mode);
   } finally {
     btnAnalyze.disabled = false;
     btnAnalyze.innerText = prev;
   }
 });
 
+document.getElementById('btnCopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(outDesc.innerText);
+    btnCopy.innerText = 'Tersalin!';
+    setTimeout(() => { btnCopy.innerText = 'Copy Prompt'; }, 1200);
+  } catch {}
+});
+
 document.getElementById('btnSendGen').addEventListener('click', () => {
   document.getElementById('promptGen').value = outDesc.innerText;
+  if (currentDataUrl) {
+    const imgGen = document.getElementById('imgGen');
+    imgGen.src = currentDataUrl;
+    imgGen.style.display = 'block';
+    document.getElementById('textGen').style.display = 'none';
+  }
   document.querySelector('[data-tab="gen"]').click();
 });
 
