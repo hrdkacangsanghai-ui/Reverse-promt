@@ -1,496 +1,127 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Prompt Detector</title>
-  <style>
-    :root {
-      --bg: #0f1115;
-      --surface: #181b21;
-      --border: #2a2f3a;
-      --text: #e6e8ec;
-      --muted: #9aa0a6;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --danger: #ef4444;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-
-    body {
-      background-color: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 20px 16px;
-      display: flex;
-      justify-content: center;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 720px;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-
-    header {
-      text-align: center;
-      padding: 8px 0;
-    }
-
-    header h1 {
-      font-size: 1.5rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-
-    header p {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin-top: 6px;
-    }
-
-    .card {
-      background-color: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-    }
-
-    .api-row {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .api-row label {
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-
-    .api-row input {
-      width: 100%;
-      padding: 10px 12px;
-      background-color: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      color: var(--text);
-      font-size: 0.9rem;
-      outline: none;
-    }
-
-    .api-row input:focus {
-      border-color: var(--accent);
-    }
-
-    .dropzone {
-      border: 2px dashed var(--border);
-      border-radius: 12px;
-      padding: 32px 16px;
-      text-align: center;
-      cursor: pointer;
-      transition: border-color 0.2s, background-color 0.2s;
-    }
-
-    .dropzone.dragover {
-      border-color: var(--accent);
-      background-color: rgba(59, 130, 246, 0.08);
-    }
-
-    .dropzone p {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin-top: 8px;
-    }
-
-    .preview-wrap {
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      margin-top: 16px;
-    }
-
-    .preview-wrap img {
-      max-width: 100%;
-      max-height: 360px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      object-fit: contain;
-    }
-
-    .btn-row {
-      display: flex;
-      gap: 10px;
-      margin-top: 16px;
-    }
-
-    button {
-      flex: 1;
-      padding: 12px 16px;
-      border: none;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background-color 0.2s, opacity 0.2s;
-    }
-
-    .btn-primary {
-      background-color: var(--accent);
-      color: #fff;
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      background-color: var(--accent-hover);
-    }
-
-    .btn-primary:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    .btn-secondary {
-      background-color: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .btn-copy {
-      flex: none;
-      padding: 6px 12px;
-      font-size: 0.8rem;
-      background-color: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .status {
-      text-align: center;
-      font-size: 0.9rem;
-      color: var(--muted);
-      display: none;
-    }
-
-    .status.error {
-      color: var(--danger);
-    }
-
-    .results {
-      display: none;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .result-block {
-      background-color: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px;
-    }
-
-    .result-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-
-    .result-header h3 {
-      font-size: 0.9rem;
-      color: var(--accent);
-    }
-
-    .result-text {
-      font-size: 0.9rem;
-      line-height: 1.55;
-      color: var(--text);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .detail-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-
-    @media (min-width: 560px) {
-      .detail-grid {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
-    .detail-item {
-      background-color: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-    }
-
-    .detail-item strong {
-      display: block;
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      margin-bottom: 4px;
-    }
-
-    .detail-item span {
-      font-size: 0.88rem;
-      line-height: 1.45;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt Detector (No API)</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; }
+  .box { max-width: 680px; margin: auto; background: #1b1b1b; border: 1px solid #2d2d2d; border-radius: 12px; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  input, select, textarea, button { width: 100%; box-sizing: border-box; margin-top: 8px; border-radius: 8px; border: 1px solid #333; background: #121212; color: #fff; padding: 10px; font-size: 14px; }
+  button { background: #2563eb; border: none; font-weight: 600; cursor: pointer; }
+  button.sec { background: #2a2a2a; border: 1px solid #444; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .swatches { display: flex; gap: 6px; margin-top: 8px; }
+  .sw { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #444; }
+  canvas, img { max-width: 100%; border-radius: 10px; margin-top: 10px; display: block; }
+  .note { font-size: 12px; color: #aaa; margin-top: 8px; }
+</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>AI Prompt Detector</h1>
-      <p>Upload foto untuk membedah prompt secara detail (baju, aksesori, makeup, pose, kamera)</p>
-    </header>
-
-    <div class="card api-row">
-      <label for="apiKey">Gemini API Key (disimpan di browser lokal)</label>
-      <input type="password" id="apiKey" placeholder="Masukkan API Key (AIza...)">
-    </div>
-
-    <div class="card">
-      <div class="dropzone" id="dropzone">
-        <div style="font-size: 1.8rem;">+</div>
-        <strong>Pilih atau seret foto ke sini</strong>
-        <p>Mendukung JPG, PNG, WEBP</p>
-        <input type="file" id="fileInput" accept="image/*" hidden>
-      </div>
-
-      <div class="preview-wrap" id="previewWrap">
-        <img id="previewImg" alt="Preview">
-      </div>
-
-      <div class="btn-row">
-        <button class="btn-secondary" id="resetBtn" type="button" style="display: none;">Ganti Foto</button>
-        <button class="btn-primary" id="analyzeBtn" type="button" disabled>Deteksi Prompt Sekarang</button>
-      </div>
-    </div>
-
-    <div class="status" id="statusText"></div>
-
-    <div class="card results" id="resultsCard">
-      <div class="result-block">
-        <div class="result-header">
-          <h3>Full Prompt (English)</h3>
-          <button class="btn-copy" type="button" data-target="promptEn">Salin</button>
-        </div>
-        <div class="result-text" id="promptEn"></div>
-      </div>
-
-      <div class="result-block">
-        <div class="result-header">
-          <h3>Full Prompt (Indonesia)</h3>
-          <button class="btn-copy" type="button" data-target="promptId">Salin</button>
-        </div>
-        <div class="result-text" id="promptId"></div>
-      </div>
-
-      <div class="detail-grid" id="detailGrid"></div>
-    </div>
+<div class="box">
+  <h1>AI Prompt Detector (Tanpa API)</h1>
+  <input type="file" id="fileInput" accept="image/*">
+  <div class="row">
+    <select id="styleSelect">
+      <option value="editorial portrait">Editorial Portrait</option>
+      <option value="streetwear candid">Streetwear Candid</option>
+      <option value="soft studio beauty">Soft Studio Beauty</option>
+      <option value="cinematic film">Cinematic Film</option>
+    </select>
+    <select id="filterSelect">
+      <option value="contrast(1.15) saturate(1.25)">Vivid</option>
+      <option value="grayscale(1) contrast(1.25)">B&amp;W Sketch-ish</option>
+      <option value="sepia(0.45) contrast(1.08)">Warm Film</option>
+    </select>
   </div>
+  <div class="swatches" id="swatches"></div>
+  <button id="genBtn">Buat Prompt &amp; Render Preview</button>
+  <textarea id="promptOut" rows="6" placeholder="Hasil prompt muncul di sini..."></textarea>
+  <div class="row">
+    <button class="sec" id="copyBtn">Copy Prompt</button>
+    <button class="sec" id="openExtBtn">Buka AI Image Tool</button>
+  </div>
+  <canvas id="canvas"></canvas>
+  <div class="note">Catatan: tanpa API vision, detail baju/makeup/aksesori memakai deteksi warna &amp; orientasi lokal lalu kamu sesuaikan manual.</div>
+</div>
+<script>
+const fileInput = document.getElementById("fileInput");
+const swatches = document.getElementById("swatches");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const promptOut = document.getElementById("promptOut");
+let loadedImg = null;
+let paletteHex = [];
 
-  <script>
-    const apiKeyInput = document.getElementById("apiKey");
-    const dropzone = document.getElementById("dropzone");
-    const fileInput = document.getElementById("fileInput");
-    const previewWrap = document.getElementById("previewWrap");
-    const previewImg = document.getElementById("previewImg");
-    const resetBtn = document.getElementById("resetBtn");
-    const analyzeBtn = document.getElementById("analyzeBtn");
-    const statusText = document.getElementById("statusText");
-    const resultsCard = document.getElementById("resultsCard");
-    const promptEn = document.getElementById("promptEn");
-    const promptId = document.getElementById("promptId");
-    const detailGrid = document.getElementById("detailGrid");
+function rgbToHex(r, g, b) {
+  return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("");
+}
 
-    let imageBase64 = "";
-    let imageMimeType = "";
-
-    apiKeyInput.value = localStorage.getItem("gemini_api_key") || "";
-    apiKeyInput.addEventListener("input", () => {
-      localStorage.setItem("gemini_api_key", apiKeyInput.value.trim());
-    });
-
-    dropzone.addEventListener("click", () => fileInput.click());
-
-    dropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropzone.classList.add("dragover");
-    });
-
-    dropzone.addEventListener("dragleave", () => {
-      dropzone.classList.remove("dragover");
-    });
-
-    dropzone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropzone.classList.remove("dragover");
-      const file = e.dataTransfer.files[0];
-      if (file) handleFile(file);
-    });
-
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files[0];
-      if (file) handleFile(file);
-    });
-
-    function handleFile(file) {
-      if (!file.type.startsWith("image/")) {
-        showStatus("File harus berupa gambar.", true);
-        return;
-      }
-
-      imageMimeType = file.type;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = reader.result;
-        imageBase64 = result.split(",")[1];
-        previewImg.src = result;
-        dropzone.style.display = "none";
-        previewWrap.style.display = "flex";
-        resetBtn.style.display = "block";
-        analyzeBtn.disabled = false;
-        resultsCard.style.display = "none";
-        statusText.style.display = "none";
-      };
-      reader.readAsDataURL(file);
-    }
-
-    resetBtn.addEventListener("click", () => {
-      fileInput.value = "";
-      imageBase64 = "";
-      imageMimeType = "";
-      dropzone.style.display = "block";
-      previewWrap.style.display = "none";
-      resetBtn.style.display = "none";
-      analyzeBtn.disabled = true;
-      resultsCard.style.display = "none";
-      statusText.style.display = "none";
-    });
-
-    function showStatus(msg, isError = false) {
-      statusText.textContent = msg;
-      statusText.className = isError ? "status error" : "status";
-      statusText.style.display = "block";
-    }
-
-    document.querySelectorAll(".btn-copy").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const targetId = btn.getAttribute("data-target");
-        const text = document.getElementById(targetId).textContent;
-        navigator.clipboard.writeText(text).then(() => {
-          const orig = btn.textContent;
-          btn.textContent = "Disalin";
-          setTimeout(() => (btn.textContent = orig), 1500);
-        });
-      });
-    });
-
-    analyzeBtn.addEventListener("click", async () => {
-      const apiKey = apiKeyInput.value.trim();
-      if (!apiKey) {
-        showStatus("Masukkan Gemini API Key terlebih dahulu.", true);
-        apiKeyInput.focus();
-        return;
-      }
-
-      if (!imageBase64) return;
-
-      analyzeBtn.disabled = true;
-      resultsCard.style.display = "none";
-      showStatus("Menganalisis detail foto...");
-
-      const systemInstruction = `Analisis foto ini secara sangat detail untuk menghasilkan reverse-engineered AI image prompt.
-Kembalikan HANYA format JSON murni tanpa markdown code block dengan struktur berikut:
-{
-  "prompt_en": "prompt lengkap bahasa Inggris siap pakai untuk Midjourney/Flux/Stable Diffusion",
-  "prompt_id": "prompt lengkap bahasa Indonesia",
-  "details": {
-    "Subjek & Wajah": "deskripsi subjek, usia, ekspresi, fitur wajah",
-    "Rambut": "model, panjang, warna, tekstur rambut",
-    "Makeup": "gaya riasan, warna bibir, mata, kulit",
-    "Baju & Outfit": "jenis pakaian, warna, bahan, motif, potongan",
-    "Aksesori": "perhiasan, jam tangan, kacamata, tas, topi, dll",
-    "Pose & Sudut": "pose tubuh, posisi tangan, arah pandangan",
-    "Latar & Properti": "lokasi, objek sekitar, suasana",
-    "Pencahayaan & Kamera": "jenis cahaya, angle kamera, depth of field, gaya foto"
+function extractPalette(img) {
+  const c = document.createElement("canvas");
+  const x = c.getContext("2d");
+  c.width = 64; c.height = 64;
+  x.drawImage(img, 0, 0, 64, 64);
+  const d = x.getImageData(0, 0, 64, 64).data;
+  const buckets = {};
+  for (let i = 0; i < d.length; i += 16) {
+    const r = Math.round(d[i] / 32) * 32;
+    const g = Math.round(d[i + 1] / 32) * 32;
+    const b = Math.round(d[i + 2] / 32) * 32;
+    const k = `${r},${g},${b}`;
+    buckets[k] = (buckets[k] || 0) + 1;
   }
-}`;
+  paletteHex = Object.entries(buckets)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([k]) => rgbToHex(...k.split(",").map(Number)));
+  swatches.innerHTML = paletteHex.map(h => `<div class="sw" style="background:${h}" title="${h}"></div>`).join("");
+}
 
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    { text: systemInstruction },
-                    {
-                      inline_data: {
-                        mime_type: imageMimeType,
-                        data: imageBase64
-                      }
-                    }
-                  ]
-                }
-              ],
-              generationConfig: {
-                responseMimeType: "application/json"
-              }
-            })
-          }
-        );
+fileInput.addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImg = img;
+      extractPalette(img);
+      renderAll();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error?.message || "Gagal menghubungi API.");
-        }
+function renderAll() {
+  if (!loadedImg) return;
+  const style = document.getElementById("styleSelect").value;
+  const filter = document.getElementById("filterSelect").value;
+  const ratio = loadedImg.width > loadedImg.height ? "landscape" : "portrait";
+  const colorsText = paletteHex.join(", ") || "neutral tones";
 
-        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        const parsed = JSON.parse(rawText);
+  promptOut.value = [
+    `${style}, ${ratio} framing (${loadedImg.width}x${loadedImg.height}), dominant colors ${colorsText}.`,
+    `Outfit: [isi potongan baju/bahan], Accessories: [isi perhiasan/jam/tas], Makeup: [isi finish makeup], Hair: [isi gaya rambut], Pose & Camera: [isi angle & lensa].`
+  ].join("\n");
 
-        promptEn.textContent = parsed.prompt_en || "-";
-        promptId.textContent = parsed.prompt_id || "-";
+  const maxW = 640;
+  const scale = Math.min(1, maxW / loadedImg.width);
+  canvas.width = Math.round(loadedImg.width * scale);
+  canvas.height = Math.round(loadedImg.height * scale);
+  ctx.filter = filter;
+  ctx.drawImage(loadedImg, 0, 0, canvas.width, canvas.height);
+}
 
-        detailGrid.innerHTML = "";
-        const details = parsed.details || {};
-        for (const [key, value] of Object.entries(details)) {
-          const item = document.createElement("div");
-          item.className = "detail-item";
-          const title = document.createElement("strong");
-          title.textContent = key;
-          const content = document.createElement("span");
-          content.textContent = value || "-";
-          item.appendChild(title);
-          item.appendChild(content);
-          detailGrid.appendChild(item);
-        }
-
-        statusText.style.display = "none";
-        resultsCard.style.display = "flex";
-      } catch (err) {
-        showStatus("Error: " + err.message, true);
-      } finally {
-        analyzeBtn.disabled = false;
-      }
-    });
-  </script>
+document.getElementById("genBtn").addEventListener("click", renderAll);
+document.getElementById("copyBtn").addEventListener("click", () => {
+  navigator.clipboard?.writeText(promptOut.value);
+});
+document.getElementById("openExtBtn").addEventListener("click", () => {
+  window.open("https://www.bing.com/images/create", "_blank", "noopener");
+});
+</script>
 </body>
 </html>
