@@ -23,10 +23,12 @@ header p{color:#888;margin-top:8px;font-size:14px}
 .actions{display:flex;gap:10px;margin-top:12px}
 .actions button{flex:1;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px}
 .actions button:last-child{background:#222;color:#fff;border:1px solid #333}
-.mode-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.mode-row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
 .mode-row select,.mode-row button{background:#1b1b1b;color:#fff;border:1px solid #333;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
+.fix-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.fix-row select{background:#181818;color:#e5e5e5;border:1px solid #2e2e2e;border-radius:10px;padding:8px 10px;font-size:12px}
 .badge{font-size:12px;color:#9ca3af;margin-left:auto}
-@media(max-width:600px){header h1{font-size:24px}}
+@media(max-width:600px){header h1{font-size:24px}.fix-row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -61,6 +63,31 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <button type="button" id="retryBtn">Generate Ulang</button>
 <span class="badge" id="cacheBadge">Cache: mengecek...</span>
 </div>
+
+<div class="fix-row">
+<select id="fixOutfit">
+<option value="auto">Baju: Auto</option>
+<option value="hitam / arang gelap">Baju: Hitam / Gelap</option>
+<option value="putih / krem terang">Baju: Putih / Krem</option>
+<option value="abu-abu netral">Baju: Abu-abu</option>
+<option value="merah / marun">Baju: Merah / Marun</option>
+<option value="biru">Baju: Biru</option>
+</select>
+<select id="fixAcc">
+<option value="auto">Aksesori: Auto</option>
+<option value="kalung tipis dengan liontin kecil">Aksesori: Kalung & Liontin</option>
+<option value="anting kecil & kalung tipis">Aksesori: Anting & Kalung</option>
+<option value="tanpa aksesori mencolok">Aksesori: Minimalis / Polos</option>
+</select>
+<select id="fixBg">
+<option value="auto">Latar: Auto</option>
+<option value="putih / krem terang">Latar: Terang / Krem</option>
+<option value="abu-abu studio">Latar: Studio Abu</option>
+<option value="hitam / gelap">Latar: Gelap</option>
+<option value="outdoor natural">Latar: Outdoor</option>
+</select>
+</div>
+
 <div class="result" id="output">Prompt akan muncul di sini...</div>
 <div class="actions">
 <button type="button" id="copyBtn">Copy Prompt</button>
@@ -83,6 +110,8 @@ let loadingPromise = null;
 let lastImageUrl = '';
 let lastIsVideo = false;
 let lastVisualInfo = null;
+let lastCaptionEn = '';
+let lastUsedAI = false;
 
 const fileInput = document.getElementById('file');
 const dropZone = document.getElementById('drop');
@@ -96,6 +125,9 @@ const outputEl = document.getElementById('output');
 const modeEl = document.getElementById('mode');
 const polishEl = document.getElementById('polish');
 const cacheBadge = document.getElementById('cacheBadge');
+const fixOutfit = document.getElementById('fixOutfit');
+const fixAcc = document.getElementById('fixAcc');
+const fixBg = document.getElementById('fixBg');
 
 dropZone.addEventListener('dragover', e => e.preventDefault());
 dropZone.addEventListener('drop', e => {
@@ -108,31 +140,33 @@ fileInput.addEventListener('change', () => {
   if (f) handleFile(f);
 });
 
+function median(arr) {
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)] ?? 0;
+}
+
 function rgbToColorName(r, g, b) {
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const sat = max === 0 ? 0 : (max - min) / max;
   const lum = (r + g + b) / 3;
-  if (lum < 45) return 'hitam pekat';
-  if (lum > 225 && sat < 0.15) return 'putih bersih';
-  if (sat < 0.16) {
-    if (lum < 110) return 'abu-abu gelap';
-    if (lum < 185) return 'abu-abu';
-    return 'krem terang / off-white';
-  }
-  const hue = (() => {
-    if (max === min) return 0;
-    let h;
-    if (max === r) h = (g - b) / (max - min) + (g < b ? 6 : 0);
-    else if (max === g) h = (b - r) / (max - min) + 2;
-    else h = (r - g) / (max - min) + 4;
-    return (h * 60) % 360;
-  })();
-  if (hue < 20 || hue >= 340) return lum < 120 ? 'merah marun' : 'merah / coral';
-  if (hue < 45) return lum < 120 ? 'cokelat hangat' : 'peach / krem hangat';
-  if (hue < 70) return 'kuning / emas';
-  if (hue < 165) return 'hijau';
-  if (hue < 255) return 'biru';
-  return 'ungu / magenta';
+  const sat = max === 0 ? 0 : (max - min) / max;
+
+  if (lum < 58) return 'hitam / arang gelap';
+  if (lum < 115 && sat < 0.25) return 'abu-abu gelap';
+  if (lum > 218 && sat < 0.18) return 'putih / krem terang';
+  if (sat < 0.18) return lum > 155 ? 'abu-abu muda / krem' : 'abu-abu netral';
+
+  let h = 0;
+  if (max === r) h = (g - b) / (max - min) + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / (max - min) + 2;
+  else h = (r - g) / (max - min) + 4;
+  h = (h * 60) % 360;
+
+  if (h < 18 || h >= 342) return lum < 95 ? 'merah gelap' : 'merah / coral';
+  if (h < 42) return lum < 95 ? 'cokelat tua' : 'cokelat muda / krem';
+  if (h < 68) return 'kuning / emas';
+  if (h < 165) return 'hijau';
+  if (h < 255) return 'biru';
+  return 'ungu';
 }
 
 function sampleRegion(data, w, h, x0, y0, x1, y1) {
@@ -140,24 +174,28 @@ function sampleRegion(data, w, h, x0, y0, x1, y1) {
   const sy0 = Math.max(0, Math.floor(h * y0));
   const sx1 = Math.min(w, Math.ceil(w * x1));
   const sy1 = Math.min(h, Math.ceil(h * y1));
-  let r = 0, g = 0, b = 0, n = 0, brightHits = 0, darkHits = 0;
+  const rs = [], gs = [], bs = [], lums = [];
+  let brightHits = 0, darkHits = 0, n = 0;
+
   for (let y = sy0; y < sy1; y++) {
     for (let x = sx0; x < sx1; x++) {
       const i = (y * w + x) * 4;
       const pr = data[i], pg = data[i + 1], pb = data[i + 2];
-      r += pr; g += pg; b += pb; n++;
+      rs.push(pr); gs.push(pg); bs.push(pb);
       const l = (pr + pg + pb) / 3;
+      lums.push(l);
       if (l > 210) brightHits++;
       if (l < 55) darkHits++;
+      n++;
     }
   }
-  if (!n) return { color: 'netral', brightRatio: 0, darkRatio: 0, lum: 128 };
-  r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+  if (!n) return { color: 'netral', lum: 128, brightRatio: 0, darkRatio: 0 };
+  const r = median(rs), g = median(gs), b = median(bs);
   return {
     color: rgbToColorName(r, g, b),
+    lum: Math.round(median(lums)),
     brightRatio: brightHits / n,
-    darkRatio: darkHits / n,
-    lum: Math.round((r + g + b) / 3)
+    darkRatio: darkHits / n
   };
 }
 
@@ -173,16 +211,16 @@ function analyzeVisualZones(dataUrl, duration = null) {
       ctx.drawImage(img, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h).data;
 
-      const bgLeft = sampleRegion(data, w, h, 0, 0.05, 0.2, 0.75);
-      const bgRight = sampleRegion(data, w, h, 0.8, 0.05, 1, 0.75);
-      const hairZone = sampleRegion(data, w, h, 0.25, 0.05, 0.75, 0.42);
-      const neckZone = sampleRegion(data, w, h, 0.35, 0.52, 0.65, 0.72);
-      const outfitZone = sampleRegion(data, w, h, 0.15, 0.68, 0.85, 0.98);
+      const bgLeft = sampleRegion(data, w, h, 0.04, 0.08, 0.22, 0.72);
+      const bgRight = sampleRegion(data, w, h, 0.78, 0.08, 0.96, 0.72);
+      const hairZone = sampleRegion(data, w, h, 0.26, 0.08, 0.74, 0.42);
+      const neckZone = sampleRegion(data, w, h, 0.36, 0.54, 0.64, 0.72);
+      const outfitZone = sampleRegion(data, w, h, 0.25, 0.72, 0.75, 0.94);
 
-      const bgColor = bgLeft.lum > bgRight.lum ? bgLeft.color : bgRight.color;
+      const bgBest = bgLeft.lum >= bgRight.lum ? bgLeft : bgRight;
       const hasAccessoryHint = neckZone.brightRatio > 0.08 || neckZone.darkRatio > 0.35;
       const ratio = img.width > img.height ? 'landscape (16:9)' : img.height > img.width ? 'portrait (4:5 / 9:16)' : 'square (1:1)';
-      const avgLum = Math.round((bgLeft.lum + bgRight.lum + outfitZone.lum) / 3);
+      const avgLum = Math.round((bgBest.lum + outfitZone.lum) / 2);
       const lighting = avgLum > 175 ? 'pencahayaan terang dan lembut' : avgLum < 75 ? 'pencahayaan low-key / gelap dramatis' : 'pencahayaan natural seimbang';
 
       resolve({
@@ -190,7 +228,7 @@ function analyzeVisualZones(dataUrl, duration = null) {
         height: img.height,
         ratio,
         duration,
-        bgColor,
+        bgColor: bgBest.color,
         hairColor: hairZone.color,
         neckColor: neckZone.color,
         outfitColor: outfitZone.color,
@@ -203,13 +241,11 @@ function analyzeVisualZones(dataUrl, duration = null) {
 }
 
 async function updateCacheBadge() {
-  const flag = localStorage.getItem(CACHE_FLAG_KEY) === '1';
-  let hasCache = flag;
+  let hasCache = localStorage.getItem(CACHE_FLAG_KEY) === '1';
   if ('caches' in window) {
     try {
       const names = await caches.keys();
-      const matched = names.some(n => n.includes('transformers') || n.includes('onnx'));
-      if (matched) hasCache = true;
+      if (names.some(n => n.includes('transformers') || n.includes('onnx'))) hasCache = true;
     } catch {}
   }
   cacheBadge.innerText = hasCache ? 'Cache: siap (sekali download)' : 'Cache: belum ada';
@@ -285,7 +321,7 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
 }
 
 async function translateToId(textEn) {
-  if (!navigator.onLine) return textEn;
+  if (!navigator.onLine || !textEn) return textEn;
   try {
     const res = await fetchWithTimeout(
       'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(textEn) + '&langpair=en|id',
@@ -300,21 +336,35 @@ async function translateToId(textEn) {
   }
 }
 
+function cleanPromptText(raw) {
+  return raw
+    .replace(/^.*?(prompt\s*(foto|video)?\s*:?)/i, '')
+    .replace(/^(berikut adalah|ini adalah)[^\n]*\n+/i, '')
+    .replace(/^\s*>\s*\*?/gm, '')
+    .replace(/\*\*|\*/g, '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1')
+    .trim();
+}
+
 function buildDetailedLocalPrompt(captionId, isVideo, v) {
   const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
-  const subj = captionId ? `berdasarkan deteksi: ${captionId}` : 'potret subjek utama dengan proporsi wajah terjaga';
-  const outfit = `pakaian bernuansa ${v.outfitColor} dengan potongan leher/bahu yang rapi dan tekstur kain terlihat jelas`;
-  const accessory = v.hasAccessoryHint
-    ? `aksesori kalung/liontin tipis di area leher (${v.neckColor}) serta anting kecil yang selaras`
-    : 'aksesori minimal yang tidak berlebihan';
-  const hair = `rambut bernuansa ${v.hairColor} tertata rapi dengan helai alami`;
-  const bg = `latar belakang ${v.bgColor} polos/bersih dengan bokeh lembut (shallow depth of field)`;
+  const outfitColor = fixOutfit.value !== 'auto' ? fixOutfit.value : v.outfitColor;
+  const bgColor = fixBg.value !== 'auto' ? fixBg.value : v.bgColor;
+  const accDesc = fixAcc.value !== 'auto'
+    ? fixAcc.value
+    : (v.hasAccessoryHint ? `kalung tipis dengan liontin kecil (${v.neckColor}) yang selaras` : 'aksesori minimalis');
+
+  const subj = captionId ? `Subjek (${captionId})` : 'Potret subjek utama dengan proporsi wajah terjaga';
+  const outfit = `mengenakan pakaian ${outfitColor} dengan potongan leher/bahu rapi dan tekstur kain terlihat jelas`;
+  const hair = `rambut ${v.hairColor} tertata rapi dengan helai alami`;
+  const bg = `latar belakang ${bgColor} dengan bokeh lembut (shallow depth of field)`;
   const cam = `komposisi ${v.ratio}, ${v.lighting}, fokus tajam pada mata dan tekstur kulit alami, tanpa filter berlebihan`;
 
   if (isVid) {
-    return `Prompt Video: ${subj}. Subjek mengenakan ${outfit}, dilengkapi ${accessory}, dan ${hair}. Berada di ${bg}. Gerakan subjek halus dan natural, ekspresi konsisten, pergerakan kamera perlahan (slow push-in / micro pan), ${cam}, kualitas sinematik realistis.`;
+    return `${subj} ${outfit}, dilengkapi ${accDesc}, dan ${hair}. Latar ${bg}. Gerakan subjek halus dan natural, ekspresi konsisten, pergerakan kamera perlahan (slow push-in), ${cam}, kualitas sinematik realistis.`;
   }
-  return `Prompt Foto: ${subj}. Subjek mengenakan ${outfit}, dilengkapi ${accessory}, dan ${hair}. Berada di ${bg}. ${cam}, hasil kamera profesional realistis.`;
+  return `${subj} ${outfit}, dilengkapi ${accDesc}, dan ${hair}. Latar ${bg}. ${cam}, hasil kamera profesional realistis.`;
 }
 
 async function expandPrompt(captionId, isVideo, v) {
@@ -322,7 +372,7 @@ async function expandPrompt(captionId, isVideo, v) {
   if (polishEl.value !== 'online' || !navigator.onLine) return localPrompt;
 
   const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
-  const q = `Sempurnakan prompt ${isVid ? 'VIDEO' : 'FOTO'} Bahasa Indonesia berikut agar sangat detail (pakaian, liontin/aksesori, rambut, ekspresi, latar belakang, pencahayaan, kamera${isVid ? ', gerakan' : ''}), tanpa mengulang kata: ${localPrompt}`;
+  const q = `Ubah menjadi 1 paragraf prompt ${isVid ? 'VIDEO' : 'FOTO'} Bahasa Indonesia yang bersih tanpa pembuka, tanpa bullet, tanpa markdown. Pertahankan warna baju, liontin/aksesori, rambut, latar, cahaya, kamera${isVid ? ', dan gerakan' : ''}: ${localPrompt}`;
   try {
     const res = await fetchWithTimeout('https://text.pollinations.ai/openai', {
       method: 'POST',
@@ -330,43 +380,50 @@ async function expandPrompt(captionId, isVideo, v) {
       body: JSON.stringify({
         model: 'openai',
         messages: [{ role: 'user', content: q }],
-        temperature: 0.35,
-        max_tokens: 350
+        temperature: 0.3,
+        max_tokens: 320
       })
     }, 10000);
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content?.trim();
-    return text ? text.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1') : localPrompt;
+    return text ? cleanPromptText(text) : localPrompt;
   } catch {
     return localPrompt;
   }
+}
+
+async function renderFromState() {
+  if (!lastImageUrl || !lastVisualInfo) return;
+  const captionId = lastCaptionEn ? await translateToId(lastCaptionEn) : '';
+  const finalPrompt = await expandPrompt(captionId, lastIsVideo, lastVisualInfo);
+  outputEl.innerText = finalPrompt;
+
+  const shownOutfit = fixOutfit.value !== 'auto' ? fixOutfit.value : lastVisualInfo.outfitColor;
+  const shownBg = fixBg.value !== 'auto' ? fixBg.value : lastVisualInfo.bgColor;
+  statusEl.innerText = lastUsedAI
+    ? `Selesai (AI) • Terbaca: ${captionId || lastCaptionEn}`
+    : `Selesai (Lokal) • Latar ${shownBg}, Baju ${shownOutfit}`;
 }
 
 async function runPipeline(imageUrl, isVideo, visualInfo) {
   lastImageUrl = imageUrl;
   lastIsVideo = isVideo;
   lastVisualInfo = visualInfo;
-
-  let captionEn = '';
-  let usedAI = false;
+  lastCaptionEn = '';
+  lastUsedAI = false;
 
   try {
     const pipe = await loadAI();
     statusEl.innerText = 'Menganalisis detail foto...';
     const small = await compressForAI(imageUrl);
     const res = await pipe(small);
-    captionEn = res?.[0]?.generated_text || '';
-    usedAI = Boolean(captionEn);
+    lastCaptionEn = res?.[0]?.generated_text || '';
+    lastUsedAI = Boolean(lastCaptionEn);
   } catch (err) {
     statusEl.innerText = `AI belum siap (${err.message}), memakai analisis lokal...`;
   }
 
-  const captionId = captionEn ? await translateToId(captionEn) : '';
-  const finalPrompt = await expandPrompt(captionId, isVideo, visualInfo);
-  outputEl.innerText = finalPrompt;
-  statusEl.innerText = usedAI
-    ? `Selesai • Terbaca: ${captionId || captionEn}`
-    : `Selesai (Analisis Lokal) • Latar ${visualInfo.bgColor}, Baju ${visualInfo.outfitColor}`;
+  await renderFromState();
 }
 
 async function handleFile(f) {
@@ -402,6 +459,12 @@ async function handleFile(f) {
     reader.readAsDataURL(f);
   }
 }
+
+[fixOutfit, fixAcc, fixBg, modeEl, polishEl].forEach(el => {
+  el.addEventListener('change', () => {
+    if (lastImageUrl) renderFromState();
+  });
+});
 
 document.getElementById('retryBtn').addEventListener('click', () => {
   if (!lastImageUrl) return;
