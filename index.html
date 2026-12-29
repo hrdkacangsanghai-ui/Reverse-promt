@@ -145,38 +145,44 @@ await analyze(false);
 reader.readAsDataURL(f);
 uploadText.style.display = 'none';
 }
-async function analyze(isVideo){
-statusEl.innerText = 'AI sedang melihat foto kamu, tunggu sebentar...';
-const promptText = isVideo
-? 'Jelaskan detail dalam Bahasa Indonesia: subjek, baju (jenis warna bahan), rambut, makeup (lipstik blush alis mata kulit), pose, background, lighting, kamera, gerakan video. Lalu buat PROMPT VIDEO lengkap Bahasa Indonesia.'
-: 'Jelaskan detail dalam Bahasa Indonesia: subjek, baju (jenis warna bahan), rambut, makeup (lipstik blush alis mata kulit), pose, background, lighting, kamera. Lalu buat PROMPT FOTO lengkap Bahasa Indonesia.';
-try{
+async function tryModel(model, promptText){
 const res = await fetch('https://text.pollinations.ai/openai', {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
 body: JSON.stringify({
-model: 'openai',
+model: model,
 messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: lastImageSmall } }] }],
 temperature: 0.2,
 max_tokens: 800
 })
 });
 const data = await res.json();
-if(data.error){
-statusEl.innerText = 'Error: ' + (data.error.message || 'coba lagi');
-return;
+if(data.error) throw new Error(data.error.message || 'error');
+return data.choices[0].message.content;
 }
-const text = data.choices[0].message.content;
+async function analyze(isVideo){
+statusEl.innerText = 'AI sedang melihat foto kamu, tunggu sebentar...';
+const promptText = isVideo
+? 'Jelaskan detail dalam Bahasa Indonesia: subjek, baju (jenis warna bahan), rambut, makeup (lipstik blush alis mata kulit), pose, background, lighting, kamera, gerakan video. Lalu buat PROMPT VIDEO lengkap Bahasa Indonesia.'
+: 'Jelaskan detail dalam Bahasa Indonesia: subjek, baju (jenis warna bahan), rambut, makeup (lipstik blush alis mata kulit), pose, background, lighting, kamera. Lalu buat PROMPT FOTO lengkap Bahasa Indonesia.';
+const models = ['openai-large', 'gemini', 'qwen-vl'];
+for(const m of models){
+try{
+statusEl.innerText = 'Mencoba AI ' + m + '...';
+const text = await tryModel(m, promptText);
 detailBox.innerText = text;
 const lines = text.split('\n');
 let promptLine = lines.filter(l => l.toLowerCase().includes('prompt')).join(' ');
 if(!promptLine) promptLine = text;
 basePrompt = promptLine.replace(/PROMPT.*?:/i, '').trim() || text;
 outputEl.innerText = basePrompt;
-statusEl.innerText = 'Selesai! Detail berhasil dideteksi.';
+statusEl.innerText = 'Selesai! Detail berhasil dideteksi pake ' + m;
+return;
 } catch(e){
-statusEl.innerText = 'Gagal, coba upload lagi. ' + e.message;
+console.log(m + ' gagal: ' + e.message);
 }
+}
+statusEl.innerText = 'Semua AI gratisan lagi sibuk, coba upload lagi 1 menit.';
 }
 function askChat(){
 const q = document.getElementById('chatInput').value;
