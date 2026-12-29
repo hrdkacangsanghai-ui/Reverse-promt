@@ -39,12 +39,10 @@ input:focus{border-color:#fff}
 <h1>PROMPT EXTRACTOR</h1>
 <p>Upload foto, detail otomatis keluar. Tanpa API Key.</p>
 </header>
-
 <div class="tabs">
 <button id="tabFoto" class="active" onclick="switchMode('foto')">FOTO</button>
 <button id="tabVideo" onclick="switchMode('video')">VIDEO</button>
 </div>
-
 <div class="card">
 <label class="upload" id="drop">
 <img id="previewImg">
@@ -54,7 +52,6 @@ input:focus{border-color:#fff}
 </label>
 <div class="status" id="status">Siap, silahkan upload foto</div>
 </div>
-
 <div class="card">
 <label>Detail Yang Terdeteksi</label>
 <div class="detailBox" id="detailBox">Belum ada foto yang dianalisa...</div>
@@ -70,11 +67,10 @@ input:focus{border-color:#fff}
 </div>
 </div>
 </div>
-
 <script>
 let mode = 'foto';
 let basePrompt = '';
-let lastImageBase64 = '';
+let lastImageSmall = '';
 const file = document.getElementById('file');
 const previewImg = document.getElementById('previewImg');
 const previewVideo = document.getElementById('previewVideo');
@@ -100,11 +96,29 @@ document.getElementById('drop').addEventListener('click', () => file.click());
 document.getElementById('drop').addEventListener('dragover', e => { e.preventDefault(); });
 document.getElementById('drop').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
 file.addEventListener('change', () => { if(file.files[0]) readFile(file.files[0]); });
-function readFile(f){
+function compressImage(dataUrl){
+return new Promise((resolve) => {
+const img = new Image();
+img.onload = () => {
+const maxSize = 320;
+let w = img.width;
+let h = img.height;
+if(w > h){ if(w > maxSize){ h = Math.round(h * maxSize / w); w = maxSize; } }
+else { if(h > maxSize){ w = Math.round(w * maxSize / h); h = maxSize; } }
+const canvas = document.createElement('canvas');
+canvas.width = w;
+canvas.height = h;
+canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+resolve(canvas.toDataURL('image/jpeg', 0.5));
+};
+img.src = dataUrl;
+});
+}
+async function readFile(f){
 const reader = new FileReader();
 reader.onload = async (e) => {
 const dataUrl = e.target.result;
-lastImageBase64 = dataUrl;
+lastImageSmall = await compressImage(dataUrl);
 if(mode === 'video'){
 previewVideo.src = dataUrl;
 previewVideo.style.display = 'block';
@@ -117,7 +131,8 @@ const canvas = document.createElement('canvas');
 canvas.width = v.videoWidth;
 canvas.height = v.videoHeight;
 canvas.getContext('2d').drawImage(v, 0, 0);
-lastImageBase64 = canvas.toDataURL('image/jpeg');
+const frame = canvas.toDataURL('image/jpeg');
+lastImageSmall = await compressImage(frame);
 await analyze(true);
 };
 } else {
@@ -133,17 +148,17 @@ uploadText.style.display = 'none';
 async function analyze(isVideo){
 statusEl.innerText = 'AI sedang melihat foto kamu, tunggu sebentar...';
 const promptText = isVideo
-? 'Analisa frame video ini secara sangat detail dalam Bahasa Indonesia. Format: SUBJEK: ... | BAJU: jenis, warna, bahan, model secara detail | RAMBUT: gaya, warna, panjang | MAKEUP: jenis makeup, warna lipstik, blush, alis, mata, kulit | POSE: pose dan ekspresi | BACKGROUND: latar belakang detail | LIGHTING: pencahayaan | KAMERA: angle dan framing | GERAKAN VIDEO: tebak gerakan natural. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia yang menggabungkan semua detail tadi.'
-: 'Analisa foto ini secara sangat detail dalam Bahasa Indonesia. Format: SUBJEK: ... | BAJU: jenis, warna, bahan, model secara detail | RAMBUT: gaya, warna, panjang | MAKEUP: jenis makeup, warna lipstik, blush, alis, mata, kulit | POSE: pose dan ekspresi | BACKGROUND: latar belakang detail | LIGHTING: pencahayaan | KAMERA: angle dan framing. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia yang menggabungkan semua detail tadi.';
+? 'Jelaskan detail dalam Bahasa Indonesia: subjek, baju (jenis warna bahan), rambut, makeup (lipstik blush alis mata kulit), pose, background, lighting, kamera, gerakan video. Lalu buat PROMPT VIDEO lengkap Bahasa Indonesia.'
+: 'Jelaskan detail dalam Bahasa Indonesia: subjek, baju (jenis warna bahan), rambut, makeup (lipstik blush alis mata kulit), pose, background, lighting, kamera. Lalu buat PROMPT FOTO lengkap Bahasa Indonesia.';
 try{
 const res = await fetch('https://text.pollinations.ai/openai', {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
 body: JSON.stringify({
 model: 'openai',
-messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: lastImageBase64 } }] }],
+messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: lastImageSmall } }] }],
 temperature: 0.2,
-max_tokens: 1500
+max_tokens: 800
 })
 });
 const data = await res.json();
