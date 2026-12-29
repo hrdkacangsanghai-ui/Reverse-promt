@@ -7,48 +7,29 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{background:#0a0a0a;color:#fff;min-height:100vh;padding:20px}
-.container{max-width:900px;margin:0 auto}
+.container{max-width:700px;margin:0 auto}
 header{text-align:center;padding:30px 0}
-header h1{font-size:32px;letter-spacing:-1px}
-header p{color:#888;margin-top:8px}
-.tabs{display:flex;background:#151515;border:1px solid #262626;border-radius:14px;padding:5px;margin-bottom:16px}
-.tabs button{flex:1;background:transparent;color:#888;border:none;padding:12px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px}
-.tabs button.active{background:#fff;color:#000}
+header h1{font-size:30px;letter-spacing:-1px}
+header p{color:#888;margin-top:8px;font-size:14px}
 .card{background:#151515;border:1px solid #262626;border-radius:20px;padding:20px;margin-bottom:16px}
 .upload{border:2px dashed #333;border-radius:16px;padding:30px;text-align:center;cursor:pointer;display:block}
 .upload img,.upload video{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
 .upload span{color:#888;font-size:14px}
 .upload input{display:none}
 .status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px}
-label{font-size:12px;color:#888;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px}
-input[type=text],input[type=password],textarea{width:100%;background:#0a0a0a;border:1px solid #333;color:#fff;padding:12px;border-radius:10px;outline:none;font-size:14px}
-input:focus,textarea:focus{border-color:#fff}
-.detailBox{background:#111;border:1px solid #222;border-radius:12px;padding:14px;margin-bottom:12px;font-size:13px;line-height:1.8;color:#ccc;white-space:pre-wrap}
 .result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:120px;color:#e5e5e5}
 .actions{display:flex;gap:10px;margin-top:12px}
 .actions button{flex:1;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px}
 .actions button:last-child{background:#222;color:#fff;border:1px solid #333}
-.chat{display:flex;gap:10px;margin-top:12px}
-.chat button{width:auto;padding:12px 20px;background:#fff;color:#000;border:none;border-radius:10px;font-weight:700;cursor:pointer}
-.small{font-size:12px;color:#777;margin-top:8px}
-@media(max-width:600px){header h1{font-size:26px}}
+@media(max-width:600px){header h1{font-size:24px}}
 </style>
 </head>
 <body>
 <div class="container">
 <header>
 <h1>PROMPT EXTRACTOR</h1>
-<p>Upload foto, prompt otomatis keluar</p>
+<p>Upload foto atau video, prompt otomatis keluar</p>
 </header>
-<div class="card">
-<label>API Key Groq (Tempel Sekali Saja, Otomatis Tersimpan)</label>
-<input type="password" id="apiKey" placeholder="Tempel gsk_... kamu di sini">
-<div class="small">Key tersimpan di HP kamu saja, tidak dikirim kemana-mana.</div>
-</div>
-<div class="tabs">
-<button id="tabFoto" class="active" onclick="switchMode('foto')">FOTO</button>
-<button id="tabVideo" onclick="switchMode('video')">VIDEO</button>
-</div>
 <div class="card">
 <label class="upload" id="drop">
 <img id="previewImg">
@@ -56,25 +37,18 @@ input:focus,textarea:focus{border-color:#fff}
 <span id="uploadText">Klik untuk upload foto / video</span>
 <input type="file" id="file" accept="image/*">
 </label>
-<div class="status" id="status">Isi API Key di atas dulu, lalu upload foto</div>
+<div class="status" id="status">Siap, silahkan upload</div>
 </div>
 <div class="card">
-<label>Detail Yang Terdeteksi</label>
-<div class="detailBox" id="detailBox">Belum ada foto yang dianalisa...</div>
-<label>Hasil Prompt Detail</label>
-<div class="result" id="output">Prompt akan muncul otomatis setelah upload...</div>
+<div class="result" id="output">Prompt akan muncul di sini...</div>
 <div class="actions">
 <button onclick="copyPrompt()">Copy Prompt</button>
-<button onclick="downloadPrompt()">Download .txt</button>
-</div>
-<div class="chat">
-<input type="text" id="chatInput" placeholder="Tanya... contoh: makeupnya gimana?">
-<button onclick="askChat()">Kirim</button>
+<button onclick="downloadPrompt()">Download</button>
 </div>
 </div>
 </div>
 <script>
-let mode = 'foto';
+const DEFAULT_KEY = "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";
 let basePrompt = '';
 let lastImage = '';
 const file = document.getElementById('file');
@@ -83,21 +57,6 @@ const previewVideo = document.getElementById('previewVideo');
 const uploadText = document.getElementById('uploadText');
 const statusEl = document.getElementById('status');
 const outputEl = document.getElementById('output');
-const detailBox = document.getElementById('detailBox');
-const apiKeyInput = document.getElementById('apiKey');
-apiKeyInput.value = localStorage.getItem('groq_key') || '';
-apiKeyInput.addEventListener('input', () => { localStorage.setItem('groq_key', apiKeyInput.value.trim()); });
-function switchMode(m){
-mode = m;
-document.getElementById('tabFoto').classList.toggle('active', m === 'foto');
-document.getElementById('tabVideo').classList.toggle('active', m === 'video');
-file.setAttribute('accept', m === 'video' ? 'video/*' : 'image/*');
-previewImg.style.display = 'none';
-previewVideo.style.display = 'none';
-previewVideo.src = '';
-uploadText.style.display = 'block';
-file.value = '';
-}
 document.getElementById('drop').addEventListener('click', () => file.click());
 document.getElementById('drop').addEventListener('dragover', e => { e.preventDefault(); });
 document.getElementById('drop').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
@@ -126,7 +85,7 @@ const reader = new FileReader();
 reader.onload = async (e) => {
 const dataUrl = e.target.result;
 lastImage = await compress(dataUrl);
-if(mode === 'video'){
+if(f.type.startsWith('video')){
 previewVideo.src = dataUrl;
 previewVideo.style.display = 'block';
 previewImg.style.display = 'none';
@@ -152,22 +111,20 @@ reader.readAsDataURL(f);
 uploadText.style.display = 'none';
 }
 async function analyze(isVideo){
-const key = apiKeyInput.value.trim();
-if(!key){
-statusEl.innerText = 'Isi API Key dulu di atas ya';
-alert('Tempel API Key Groq (gsk_...) dulu di kolom atas');
+if(DEFAULT_KEY === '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' || !DEFAULT_KEY){
+statusEl.innerText = 'Key belum diisi pemilik web';
 return;
 }
-statusEl.innerText = 'AI Groq sedang melihat foto kamu...';
+statusEl.innerText = 'AI sedang melihat foto kamu...';
 const promptText = isVideo
-? 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Format: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP (lipstik blush alis mata kulit), AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA, GERAKAN VIDEO. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia.'
-: 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Format: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP (lipstik blush alis mata kulit), AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia.';
+? 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Tulis SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA, GERAKAN VIDEO. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia.'
+: 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Tulis SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia.';
 try{
 const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
 method: 'POST',
-headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEFAULT_KEY },
 body: JSON.stringify({
-model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+model: 'meta-llama/llama-4-maverick-17b-128e-instruct',
 messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: lastImage } }] }],
 temperature: 0.2,
 max_tokens: 1500
@@ -175,31 +132,19 @@ max_tokens: 1500
 });
 const data = await res.json();
 if(data.error){
-statusEl.innerText = 'Error: ' + data.error.message;
-alert('Error: ' + data.error.message);
+statusEl.innerText = 'Gagal, coba lagi sebentar.';
 return;
 }
 const text = data.choices[0].message.content;
-detailBox.innerText = text;
 const lines = text.split('\n');
 let promptLine = lines.filter(l => l.toLowerCase().includes('prompt')).join(' ');
 if(!promptLine) promptLine = text;
 basePrompt = promptLine.replace(/PROMPT.*?:/i, '').trim() || text;
 outputEl.innerText = basePrompt;
-statusEl.innerText = 'Selesai! Detail berhasil dideteksi.';
+statusEl.innerText = 'Selesai!';
 } catch(e){
-statusEl.innerText = 'Gagal: ' + e.message;
+statusEl.innerText = 'Gagal, coba upload lagi.';
 }
-}
-function askChat(){
-const q = document.getElementById('chatInput').value.trim();
-if(!q) return;
-if(!basePrompt){
-outputEl.innerText = 'Upload foto dulu ya.';
-return;
-}
-outputEl.innerText = basePrompt + ` Tambahan dari permintaan kamu: ${q}.`;
-document.getElementById('chatInput').value = '';
 }
 function copyPrompt(){
 navigator.clipboard.writeText(outputEl.innerText);
