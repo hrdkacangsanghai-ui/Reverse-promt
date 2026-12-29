@@ -19,29 +19,19 @@ header p{color:#888;margin-top:8px}
 .upload img,.upload video{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
 .upload span{color:#888;font-size:14px}
 .upload input{display:none}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px}
 label{font-size:12px;color:#888;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px}
-select,input[type=text],textarea{width:100%;background:#0a0a0a;border:1px solid #333;color:#fff;padding:12px;border-radius:10px;outline:none;font-size:14px}
-select:focus,input:focus,textarea:focus{border-color:#fff}
-textarea{resize:vertical;min-height:70px}
-.full{grid-column:span 2}
-button{width:100%;background:#fff;color:#000;border:none;padding:15px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
-button:active{transform:scale:.98}
-.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:140px;color:#e5e5e5}
+input[type=text],input[type=password],textarea{width:100%;background:#0a0a0a;border:1px solid #333;color:#fff;padding:12px;border-radius:10px;outline:none;font-size:14px}
+input:focus,textarea:focus{border-color:#fff}
+.detailBox{background:#111;border:1px solid #222;border-radius:12px;padding:14px;margin-bottom:12px;font-size:13px;line-height:1.8;color:#ccc;white-space:pre-wrap}
+.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:120px;color:#e5e5e5}
 .actions{display:flex;gap:10px;margin-top:12px}
-.actions button{flex:1}
+.actions button{flex:1;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px}
 .actions button:last-child{background:#222;color:#fff;border:1px solid #333}
 .chat{display:flex;gap:10px;margin-top:12px}
 .chat button{width:auto;padding:12px 20px;background:#fff;color:#000;border:none;border-radius:10px;font-weight:700;cursor:pointer}
-.status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px}
-.toggle{display:flex;align-items:center;justify-content:space-between;background:#151515;border:1px solid #262626;border-radius:14px;padding:14px 16px;margin-bottom:16px}
-.toggle b{font-size:14px}
-.toggle span{font-size:12px;color:#888}
-.switch{position:relative;width:52px;height:28px;background:#333;border-radius:20px;cursor:pointer;flex-shrink:0}
-.switch:after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;background:#fff;border-radius:50%;transition:.2s}
-.switch.on{background:#fff}
-.switch.on:after{left:27px;background:#000}
-@media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:span 1}header h1{font-size:26px}}
+.small{font-size:12px;color:#777;margin-top:8px}
+@media(max-width:600px){header h1{font-size:26px}}
 </style>
 </head>
 <body>
@@ -50,9 +40,10 @@ button:active{transform:scale:.98}
 <h1>PROMPT EXTRACTOR</h1>
 <p>Upload foto, prompt otomatis keluar</p>
 </header>
-<div class="toggle">
-<div><b>AUTO DETECT</b><br><span>Nyala = upload langsung keluar promptnya</span></div>
-<div class="switch on" id="switch" onclick="toggleAuto()"></div>
+<div class="card">
+<label>API Key Groq (Tempel Sekali Saja, Otomatis Tersimpan)</label>
+<input type="password" id="apiKey" placeholder="Tempel gsk_... kamu di sini">
+<div class="small">Key tersimpan di HP kamu saja, tidak dikirim kemana-mana.</div>
 </div>
 <div class="tabs">
 <button id="tabFoto" class="active" onclick="switchMode('foto')">FOTO</button>
@@ -65,155 +56,37 @@ button:active{transform:scale:.98}
 <span id="uploadText">Klik untuk upload foto / video</span>
 <input type="file" id="file" accept="image/*">
 </label>
-<div class="status" id="status">Auto nyala, tinggal upload foto</div>
-</div>
-<div class="card" id="manualCard">
-<div class="grid">
-<div class="full">
-<label>Prompt Yang Dipakai / Deskripsi Awal</label>
-<textarea id="base" placeholder="Kalau auto gagal, isi manual di sini"></textarea>
-</div>
-<div>
-<label>Subjek</label>
-<select id="subject">
-<option value="seorang wanita muda cantik">Cewek Muda</option>
-<option value="seorang pria muda tampan">Cowok Muda</option>
-<option value="seorang wanita dewasa">Cewek Dewasa</option>
-<option value="seorang pria dewasa">Cowok Dewasa</option>
-<option value="seorang anak kecil">Anak Kecil</option>
-<option value="sepasang kekasih">Sepasang Kekasih</option>
-<option value="sekelompok teman">Sekelompok Teman</option>
-</select>
-</div>
-<div>
-<label>Baju</label>
-<select id="baju">
-<option value="memakai atasan hitam off-shoulder, bahan knit">Atasan Hitam Off-Shoulder</option>
-<option value="memakai kaos putih oversize">Kaos Putih Oversize</option>
-<option value="memakai kemeja putih formal">Kemeja Putih</option>
-<option value="memakai dress merah elegan">Dress Merah</option>
-<option value="memakai hoodie abu-abu">Hoodie Abu</option>
-<option value="memakai jaket denim biru">Jaket Denim</option>
-<option value="memakai hijab coklat, atasan krem">Hijab Coklat</option>
-<option value="memakai kebaya merah">Kebaya Merah</option>
-</select>
-</div>
-<div>
-<label>Makeup</label>
-<select id="makeup">
-<option value="makeup natural glowing, kulit sehat, blush pink lembut, lipstik pink glossy">Natural Glowing Pink</option>
-<option value="makeup bold, lipstik merah menyala, eyeliner tegas, bulu mata lentik">Bold Merah</option>
-<option value="makeup soft glam, eyeshadow coklat, lipstik nude">Soft Glam Nude</option>
-<option value="makeup dewy, kulit basah berkilau, lipstik peach">Dewy Peach</option>
-<option value="tanpa makeup, wajah natural">Tanpa Makeup</option>
-<option value="makeup korean look, kulit putih porselen, lipstik gradient pink">Korean Look</option>
-</select>
-</div>
-<div>
-<label>Rambut</label>
-<select id="rambut">
-<option value="rambut bob coklat pendek, rapi, bervolume">Bob Coklat Pendek</option>
-<option value="rambut panjang hitam lurus">Panjang Hitam Lurus</option>
-<option value="rambut panjang coklat bergelombang">Panjang Coklat Gelombang</option>
-<option value="rambut pendek pria, fade rapi">Pendek Fade</option>
-<option value="rambut pirang, diikat kuncir kuda">Pirang Kuncir</option>
-<option value="rambut keriting sebahu">Keriting Sebahu</option>
-</select>
-</div>
-<div>
-<label>Aksesoris</label>
-<select id="aksesoris">
-<option value="memakai kalung emas kecil dengan liontin semanggi hitam">Kalung Semanggi Hitam</option>
-<option value="memakai anting emas kecil dan jam tangan">Anting + Jam</option>
-<option value="memakai kalung mutiara dan anting mutiara">Kalung Mutiara</option>
-<option value="memakai kacamata hitam">Kacamata Hitam</option>
-<option value="memakai topi dan tas selempang">Topi + Tas</option>
-<option value="tanpa aksesoris">Tanpa Aksesoris</option>
-</select>
-</div>
-<div>
-<label>Pose / Ekspresi</label>
-<select id="pose">
-<option value="tersenyum manis menatap kamera, tangan menyentuh rambut">Senyum Pegang Rambut</option>
-<option value="tersenyum tipis, menatap kamera dengan percaya diri">Senyum Tipis Confident</option>
-<option value="tertawa lepas, natural">Tertawa Lepas</option>
-<option value="wajah serius, menatap tajam ke kamera">Serius Tajam</option>
-<option value="pose selfie, kepala sedikit miring">Selfie Miring</option>
-<option value="duduk santai, bersandar">Duduk Santai</option>
-</select>
-</div>
-<div>
-<label>Latar Belakang</label>
-<select id="bg">
-<option value="di dalam mobil, interior mobil terlihat">Di Dalam Mobil</option>
-<option value="di cafe estetik, interior kayu dan lampu hangat">Cafe Estetik</option>
-<option value="di kamar, dinding putih, pencahayaan lembut">Kamar</option>
-<option value="di jalanan kota, gedung-gedung di belakang">Jalanan Kota</option>
-<option value="di pantai, laut dan langit senja">Pantai Senja</option>
-<option value="di taman, pepohonan hijau">Taman</option>
-<option value="di studio foto, latar polos abu-abu">Studio Polos</option>
-</select>
-</div>
-<div>
-<label>Lighting</label>
-<select id="lighting">
-<option value="cahaya alami siang hari, lembut dan merata">Siang Natural</option>
-<option value="cahaya golden hour, hangat keemasan">Golden Hour</option>
-<option value="cahaya ring light, wajah terang merata">Ring Light</option>
-<option value="cahaya malam, lampu kota bokeh di belakang">Malam Bokeh</option>
-<option value="cahaya studio softbox profesional">Studio Softbox</option>
-<option value="cahaya flash langsung, gaya foto candid">Flash Candid</option>
-</select>
-</div>
-<div>
-<label>Kamera / Gaya</label>
-<select id="kamera">
-<option value="foto close-up wajah, fokus tajam, gaya DSLR">Close Up DSLR</option>
-<option value="foto setengah badan, bokeh halus">Half Body Bokeh</option>
-<option value="foto full body, sudut lebar">Full Body Wide</option>
-<option value="foto gaya sinematik seperti film">Cinematic Film</option>
-<option value="foto gaya selfie HP, natural">Selfie HP</option>
-<option value="foto ultra realistis, detail kulit sangat jelas, 8k">Ultra Realistis 8K</option>
-</select>
-</div>
-<div class="full">
-<label>Detail Tambahan (Opsional)</label>
-<input type="text" id="extra" placeholder="Contoh: kulit putih bersih, pipi chubby, mata coklat">
-</div>
-</div>
-<button onclick="generate()">GENERATE PROMPT DETAIL</button>
+<div class="status" id="status">Isi API Key di atas dulu, lalu upload foto</div>
 </div>
 <div class="card">
+<label>Detail Yang Terdeteksi</label>
+<div class="detailBox" id="detailBox">Belum ada foto yang dianalisa...</div>
 <label>Hasil Prompt Detail</label>
-<div class="result" id="output">Upload foto, prompt otomatis keluar...</div>
+<div class="result" id="output">Prompt akan muncul otomatis setelah upload...</div>
 <div class="actions">
 <button onclick="copyPrompt()">Copy Prompt</button>
 <button onclick="downloadPrompt()">Download .txt</button>
 </div>
 <div class="chat">
-<input type="text" id="chatInput" placeholder="Ubah... contoh: bikin versi kocaknya dong">
+<input type="text" id="chatInput" placeholder="Tanya... contoh: makeupnya gimana?">
 <button onclick="askChat()">Kirim</button>
 </div>
 </div>
 </div>
 <script>
 let mode = 'foto';
-let auto = true;
 let basePrompt = '';
-let currentFile = null;
+let lastImage = '';
 const file = document.getElementById('file');
 const previewImg = document.getElementById('previewImg');
 const previewVideo = document.getElementById('previewVideo');
 const uploadText = document.getElementById('uploadText');
 const statusEl = document.getElementById('status');
 const outputEl = document.getElementById('output');
-function toggleAuto(){
-auto = !auto;
-document.getElementById('switch').classList.toggle('on', auto);
-document.getElementById('manualCard').style.display = auto ? 'none' : 'block';
-statusEl.innerText = auto ? 'Auto nyala, tinggal upload foto' : 'Auto mati, isi manual lalu Generate';
-}
-document.getElementById('manualCard').style.display = 'none';
+const detailBox = document.getElementById('detailBox');
+const apiKeyInput = document.getElementById('apiKey');
+apiKeyInput.value = localStorage.getItem('groq_key') || '';
+apiKeyInput.addEventListener('input', () => { localStorage.setItem('groq_key', apiKeyInput.value.trim()); });
 function switchMode(m){
 mode = m;
 document.getElementById('tabFoto').classList.toggle('active', m === 'foto');
@@ -229,28 +102,30 @@ document.getElementById('drop').addEventListener('click', () => file.click());
 document.getElementById('drop').addEventListener('dragover', e => { e.preventDefault(); });
 document.getElementById('drop').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
 file.addEventListener('change', () => { if(file.files[0]) readFile(file.files[0]); });
-function compressToBlob(dataUrl){
+function compress(dataUrl){
 return new Promise((resolve) => {
 const img = new Image();
 img.onload = () => {
-const maxSize = 800;
+const max = 800;
 let w = img.width;
 let h = img.height;
-if(w > maxSize || h > maxSize){
-if(w > h){ h = Math.round(h * maxSize / w); w = maxSize; } else { w = Math.round(w * maxSize / h); h = maxSize; }
+if(w > max || h > max){
+if(w > h){ h = Math.round(h * max / w); w = max; } else { w = Math.round(w * max / h); h = max; }
 }
-const canvas = document.createElement('canvas');
-canvas.width = w;
-canvas.height = h;
-canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-canvas.toBlob(b => resolve(b), 'image/jpeg', 0.7);
+const c = document.createElement('canvas');
+c.width = w;
+c.height = h;
+c.getContext('2d').drawImage(img, 0, 0, w, h);
+resolve(c.toDataURL('image/jpeg', 0.75));
 };
 img.src = dataUrl;
 });
 }
 async function readFile(f){
-currentFile = f;
-const dataUrl = URL.createObjectURL(f);
+const reader = new FileReader();
+reader.onload = async (e) => {
+const dataUrl = e.target.result;
+lastImage = await compress(dataUrl);
 if(mode === 'video'){
 previewVideo.src = dataUrl;
 previewVideo.style.display = 'block';
@@ -263,92 +138,58 @@ const canvas = document.createElement('canvas');
 canvas.width = v.videoWidth;
 canvas.height = v.videoHeight;
 canvas.getContext('2d').drawImage(v, 0, 0);
-const frame = canvas.toDataURL('image/jpeg');
-if(auto) await autoAnalyze(frame);
+lastImage = await compress(canvas.toDataURL('image/jpeg'));
+await analyze(true);
 };
 } else {
 previewImg.src = dataUrl;
 previewImg.style.display = 'block';
 previewVideo.style.display = 'none';
-const reader = new FileReader();
-reader.onload = async (e) => { if(auto) await autoAnalyze(e.target.result); };
-reader.readAsDataURL(f);
+await analyze(false);
 }
+};
+reader.readAsDataURL(f);
 uploadText.style.display = 'none';
 }
-async function autoAnalyze(dataUrl){
-statusEl.innerText = 'Mengupload foto ke server sementara...';
+async function analyze(isVideo){
+const key = apiKeyInput.value.trim();
+if(!key){
+statusEl.innerText = 'Isi API Key dulu di atas ya';
+alert('Tempel API Key Groq (gsk_...) dulu di kolom atas');
+return;
+}
+statusEl.innerText = 'AI Groq sedang melihat foto kamu...';
+const promptText = isVideo
+? 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Format: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP (lipstik blush alis mata kulit), AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA, GERAKAN VIDEO. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia.'
+: 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Format: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP (lipstik blush alis mata kulit), AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia.';
 try{
-const blob = await compressToBlob(dataUrl);
-const fd = new FormData();
-fd.append('file', blob, 'foto.jpg');
-const upRes = await fetch('https://0x0.st', { method: 'POST', body: fd });
-const imageUrl = (await upRes.text()).trim();
-if(!imageUrl.startsWith('http')) throw new Error('upload gagal');
-statusEl.innerText = 'AI sedang melihat foto kamu...';
-const promptText = mode === 'video'
-? 'Analisa foto ini secara sangat detail dalam Bahasa Indonesia. Tulis: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS (kalung anting jam tas), POSE, BACKGROUND, LIGHTING, KAMERA, GERAKAN VIDEO. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia yang menggabungkan semua detail tadi.'
-: 'Analisa foto ini secara sangat detail dalam Bahasa Indonesia. Tulis: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS (kalung anting jam tas), POSE, BACKGROUND, LIGHTING, KAMERA. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia yang menggabungkan semua detail tadi.';
-const models = ['gemini', 'openai-large', 'qwen-vl'];
-for(const m of models){
-try{
-const res = await fetch('https://text.pollinations.ai/openai', {
+const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
 method: 'POST',
-headers: { 'Content-Type': 'application/json' },
+headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
 body: JSON.stringify({
-model: m,
-messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: imageUrl } }] }],
+model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: lastImage } }] }],
 temperature: 0.2,
-max_tokens: 900
+max_tokens: 1500
 })
 });
 const data = await res.json();
-if(data.error) continue;
+if(data.error){
+statusEl.innerText = 'Error: ' + data.error.message;
+alert('Error: ' + data.error.message);
+return;
+}
 const text = data.choices[0].message.content;
+detailBox.innerText = text;
 const lines = text.split('\n');
 let promptLine = lines.filter(l => l.toLowerCase().includes('prompt')).join(' ');
 if(!promptLine) promptLine = text;
 basePrompt = promptLine.replace(/PROMPT.*?:/i, '').trim() || text;
-basePrompt = basePrompt.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
 outputEl.innerText = basePrompt;
-statusEl.innerText = 'Selesai! Auto berhasil pake ' + m;
-return;
-} catch(e){}
-}
-throw new Error('semua model sibuk');
+statusEl.innerText = 'Selesai! Detail berhasil dideteksi.';
 } catch(e){
-statusEl.innerText = 'Auto gagal, isi manual di bawah aja.';
-document.getElementById('manualCard').style.display = 'block';
-outputEl.innerText = 'Auto gagal (' + e.message + '). Matikan AUTO di atas, isi manual lalu Generate.';
+statusEl.innerText = 'Gagal: ' + e.message;
 }
-}
-function cleanText(t){
-return t.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
-}
-function generate(){
-const base = document.getElementById('base').value.trim();
-const subject = document.getElementById('subject').value;
-const baju = document.getElementById('baju').value;
-const makeup = document.getElementById('makeup').value;
-const rambut = document.getElementById('rambut').value;
-const aksesoris = document.getElementById('aksesoris').value;
-const pose = document.getElementById('pose').value;
-const bg = document.getElementById('bg').value;
-const lighting = document.getElementById('lighting').value;
-const kamera = document.getElementById('kamera').value;
-const extra = document.getElementById('extra').value.trim();
-let p = '';
-if(mode === 'video'){
-p = `Buatkan video yang sangat realistis dan sangat detail. Subjek: ${subject}. ${base ? 'Deskripsi awal: ' + base + '. ' : ''}Baju: ${baju}. Makeup: ${makeup}. Rambut: ${rambut}. Aksesoris: ${aksesoris}. Pose dan ekspresi: ${pose}. Latar belakang: ${bg}. Pencahayaan: ${lighting}. Gaya kamera: ${kamera}.`;
-} else {
-p = `Buatkan foto yang sangat realistis dan sangat detail. Subjek: ${subject}. ${base ? 'Deskripsi awal: ' + base + '. ' : ''}Baju: ${baju}. Makeup: ${makeup}. Rambut: ${rambut}. Aksesoris: ${aksesoris}. Pose dan ekspresi: ${pose}. Latar belakang: ${bg}. Pencahayaan: ${lighting}. Gaya kamera: ${kamera}.`;
-}
-if(extra) p += ` Detail tambahan: ${extra}.`;
-p += ` Fokus tajam, detail kulit sangat jelas, kualitas tinggi, hasil profesional.`;
-p = cleanText(p);
-basePrompt = p;
-outputEl.innerText = p;
-statusEl.innerText = 'Selesai, prompt manual sudah jadi.';
 }
 function askChat(){
 const q = document.getElementById('chatInput').value.trim();
@@ -357,10 +198,7 @@ if(!basePrompt){
 outputEl.innerText = 'Upload foto dulu ya.';
 return;
 }
-let updated = basePrompt + ` Tambahan dari permintaan kamu: ${q}.`;
-updated = cleanText(updated);
-basePrompt = updated;
-outputEl.innerText = updated;
+outputEl.innerText = basePrompt + ` Tambahan dari permintaan kamu: ${q}.`;
 document.getElementById('chatInput').value = '';
 }
 function copyPrompt(){
