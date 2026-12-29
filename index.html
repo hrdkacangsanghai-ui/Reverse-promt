@@ -34,6 +34,13 @@ button:active{transform:scale:.98}
 .chat{display:flex;gap:10px;margin-top:12px}
 .chat button{width:auto;padding:12px 20px;background:#fff;color:#000;border:none;border-radius:10px;font-weight:700;cursor:pointer}
 .status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px}
+.toggle{display:flex;align-items:center;justify-content:space-between;background:#151515;border:1px solid #262626;border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.toggle b{font-size:14px}
+.toggle span{font-size:12px;color:#888}
+.switch{position:relative;width:52px;height:28px;background:#333;border-radius:20px;cursor:pointer;flex-shrink:0}
+.switch:after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;background:#fff;border-radius:50%;transition:.2s}
+.switch.on{background:#fff}
+.switch.on:after{left:27px;background:#000}
 @media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:span 1}header h1{font-size:26px}}
 </style>
 </head>
@@ -41,8 +48,12 @@ button:active{transform:scale:.98}
 <div class="container">
 <header>
 <h1>PROMPT EXTRACTOR</h1>
-<p>Upload foto sebagai patokan, pilih detailnya, jadi prompt detail</p>
+<p>Upload foto, prompt otomatis keluar</p>
 </header>
+<div class="toggle">
+<div><b>AUTO DETECT</b><br><span>Nyala = upload langsung keluar promptnya</span></div>
+<div class="switch on" id="switch" onclick="toggleAuto()"></div>
+</div>
 <div class="tabs">
 <button id="tabFoto" class="active" onclick="switchMode('foto')">FOTO</button>
 <button id="tabVideo" onclick="switchMode('video')">VIDEO</button>
@@ -51,15 +62,16 @@ button:active{transform:scale:.98}
 <label class="upload" id="drop">
 <img id="previewImg">
 <video id="previewVideo" controls></video>
-<span id="uploadText">Klik untuk upload foto / video<br>sebagai patokan saja</span>
+<span id="uploadText">Klik untuk upload foto / video</span>
 <input type="file" id="file" accept="image/*">
 </label>
+<div class="status" id="status">Auto nyala, tinggal upload foto</div>
 </div>
-<div class="card">
+<div class="card" id="manualCard">
 <div class="grid">
 <div class="full">
 <label>Prompt Yang Dipakai / Deskripsi Awal</label>
-<textarea id="base" placeholder="Contoh: cewek cantik rambut bob, senyum manis, di dalam mobil"></textarea>
+<textarea id="base" placeholder="Kalau auto gagal, isi manual di sini"></textarea>
 </div>
 <div>
 <label>Subjek</label>
@@ -164,39 +176,16 @@ button:active{transform:scale:.98}
 <option value="foto ultra realistis, detail kulit sangat jelas, 8k">Ultra Realistis 8K</option>
 </select>
 </div>
-<div id="videoExtra" style="display:none">
-<div>
-<label>Gerakan Video</label>
-<select id="gerak">
-<option value="diam, hanya sedikit bergerak, tersenyum">Diam Senyum</option>
-<option value="berjalan pelan ke arah kamera">Jalan ke Kamera</option>
-<option value="berjoget pelan, gerakan energik">Joget</option>
-<option value="menoleh dan tertawa natural">Menoleh Tertawa</option>
-<option value="berbicara ke kamera">Ngomong ke Kamera</option>
-</select>
-</div>
-<div>
-<label>Pergerakan Kamera Video</label>
-<select id="camMove">
-<option value="kamera diam, statis">Kamera Diam</option>
-<option value="kamera perlahan mendekat, zoom in halus">Zoom In Halus</option>
-<option value="kamera perlahan menjauh">Zoom Out</option>
-<option value="kamera bergerak mengelilingi subjek">Orbit</option>
-<option value="kamera handheld goyang natural">Handheld Goyang</option>
-</select>
-</div>
-</div>
 <div class="full">
 <label>Detail Tambahan (Opsional)</label>
 <input type="text" id="extra" placeholder="Contoh: kulit putih bersih, pipi chubby, mata coklat">
 </div>
 </div>
 <button onclick="generate()">GENERATE PROMPT DETAIL</button>
-<div class="status" id="status"></div>
 </div>
 <div class="card">
 <label>Hasil Prompt Detail</label>
-<div class="result" id="output">Prompt akan muncul di sini setelah Generate...</div>
+<div class="result" id="output">Upload foto, prompt otomatis keluar...</div>
 <div class="actions">
 <button onclick="copyPrompt()">Copy Prompt</button>
 <button onclick="downloadPrompt()">Download .txt</button>
@@ -209,48 +198,132 @@ button:active{transform:scale:.98}
 </div>
 <script>
 let mode = 'foto';
+let auto = true;
 let basePrompt = '';
+let currentFile = null;
 const file = document.getElementById('file');
 const previewImg = document.getElementById('previewImg');
 const previewVideo = document.getElementById('previewVideo');
 const uploadText = document.getElementById('uploadText');
 const statusEl = document.getElementById('status');
 const outputEl = document.getElementById('output');
+function toggleAuto(){
+auto = !auto;
+document.getElementById('switch').classList.toggle('on', auto);
+document.getElementById('manualCard').style.display = auto ? 'none' : 'block';
+statusEl.innerText = auto ? 'Auto nyala, tinggal upload foto' : 'Auto mati, isi manual lalu Generate';
+}
+document.getElementById('manualCard').style.display = 'none';
 function switchMode(m){
 mode = m;
 document.getElementById('tabFoto').classList.toggle('active', m === 'foto');
 document.getElementById('tabVideo').classList.toggle('active', m === 'video');
-document.getElementById('videoExtra').style.display = m === 'video' ? 'contents' : 'none';
 file.setAttribute('accept', m === 'video' ? 'video/*' : 'image/*');
 previewImg.style.display = 'none';
 previewVideo.style.display = 'none';
 previewVideo.src = '';
 uploadText.style.display = 'block';
-uploadText.innerHTML = m === 'video' ? 'Klik untuk upload video<br>sebagai patokan saja' : 'Klik untuk upload foto<br>sebagai patokan saja';
 file.value = '';
 }
 document.getElementById('drop').addEventListener('click', () => file.click());
 document.getElementById('drop').addEventListener('dragover', e => { e.preventDefault(); });
 document.getElementById('drop').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
 file.addEventListener('change', () => { if(file.files[0]) readFile(file.files[0]); });
-function readFile(f){
-const url = URL.createObjectURL(f);
+function compressToBlob(dataUrl){
+return new Promise((resolve) => {
+const img = new Image();
+img.onload = () => {
+const maxSize = 800;
+let w = img.width;
+let h = img.height;
+if(w > maxSize || h > maxSize){
+if(w > h){ h = Math.round(h * maxSize / w); w = maxSize; } else { w = Math.round(w * maxSize / h); h = maxSize; }
+}
+const canvas = document.createElement('canvas');
+canvas.width = w;
+canvas.height = h;
+canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+canvas.toBlob(b => resolve(b), 'image/jpeg', 0.7);
+};
+img.src = dataUrl;
+});
+}
+async function readFile(f){
+currentFile = f;
+const dataUrl = URL.createObjectURL(f);
 if(mode === 'video'){
-previewVideo.src = url;
+previewVideo.src = dataUrl;
 previewVideo.style.display = 'block';
 previewImg.style.display = 'none';
+const v = document.createElement('video');
+v.src = dataUrl;
+v.currentTime = 0.5;
+v.onseeked = async () => {
+const canvas = document.createElement('canvas');
+canvas.width = v.videoWidth;
+canvas.height = v.videoHeight;
+canvas.getContext('2d').drawImage(v, 0, 0);
+const frame = canvas.toDataURL('image/jpeg');
+if(auto) await autoAnalyze(frame);
+};
 } else {
-previewImg.src = url;
+previewImg.src = dataUrl;
 previewImg.style.display = 'block';
 previewVideo.style.display = 'none';
+const reader = new FileReader();
+reader.onload = async (e) => { if(auto) await autoAnalyze(e.target.result); };
+reader.readAsDataURL(f);
 }
 uploadText.style.display = 'none';
 }
+async function autoAnalyze(dataUrl){
+statusEl.innerText = 'Mengupload foto ke server sementara...';
+try{
+const blob = await compressToBlob(dataUrl);
+const fd = new FormData();
+fd.append('file', blob, 'foto.jpg');
+const upRes = await fetch('https://0x0.st', { method: 'POST', body: fd });
+const imageUrl = (await upRes.text()).trim();
+if(!imageUrl.startsWith('http')) throw new Error('upload gagal');
+statusEl.innerText = 'AI sedang melihat foto kamu...';
+const promptText = mode === 'video'
+? 'Analisa foto ini secara sangat detail dalam Bahasa Indonesia. Tulis: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS (kalung anting jam tas), POSE, BACKGROUND, LIGHTING, KAMERA, GERAKAN VIDEO. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia yang menggabungkan semua detail tadi.'
+: 'Analisa foto ini secara sangat detail dalam Bahasa Indonesia. Tulis: SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS (kalung anting jam tas), POSE, BACKGROUND, LIGHTING, KAMERA. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia yang menggabungkan semua detail tadi.';
+const models = ['gemini', 'openai-large', 'qwen-vl'];
+for(const m of models){
+try{
+const res = await fetch('https://text.pollinations.ai/openai', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({
+model: m,
+messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: imageUrl } }] }],
+temperature: 0.2,
+max_tokens: 900
+})
+});
+const data = await res.json();
+if(data.error) continue;
+const text = data.choices[0].message.content;
+const lines = text.split('\n');
+let promptLine = lines.filter(l => l.toLowerCase().includes('prompt')).join(' ');
+if(!promptLine) promptLine = text;
+basePrompt = promptLine.replace(/PROMPT.*?:/i, '').trim() || text;
+basePrompt = basePrompt.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
+outputEl.innerText = basePrompt;
+statusEl.innerText = 'Selesai! Auto berhasil pake ' + m;
+return;
+} catch(e){}
+}
+throw new Error('semua model sibuk');
+} catch(e){
+statusEl.innerText = 'Auto gagal, isi manual di bawah aja.';
+document.getElementById('manualCard').style.display = 'block';
+outputEl.innerText = 'Auto gagal (' + e.message + '). Matikan AUTO di atas, isi manual lalu Generate.';
+}
+}
 function cleanText(t){
-let out = t;
-out = out.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
-out = out.replace(/(\b\w+\b)(\s+\1\b)+/gi, '$1');
-return out;
+return t.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
 }
 function generate(){
 const base = document.getElementById('base').value.trim();
@@ -266,9 +339,7 @@ const kamera = document.getElementById('kamera').value;
 const extra = document.getElementById('extra').value.trim();
 let p = '';
 if(mode === 'video'){
-const gerak = document.getElementById('gerak').value;
-const cam = document.getElementById('camMove').value;
-p = `Buatkan video yang sangat realistis dan sangat detail. Subjek: ${subject}. ${base ? 'Deskripsi awal: ' + base + '. ' : ''}Baju: ${baju}. Makeup: ${makeup}. Rambut: ${rambut}. Aksesoris: ${aksesoris}. Pose dan ekspresi: ${pose}. Latar belakang: ${bg}. Pencahayaan: ${lighting}. Gaya kamera: ${kamera}. Gerakan video: ${gerak}. Pergerakan kamera: ${cam}.`;
+p = `Buatkan video yang sangat realistis dan sangat detail. Subjek: ${subject}. ${base ? 'Deskripsi awal: ' + base + '. ' : ''}Baju: ${baju}. Makeup: ${makeup}. Rambut: ${rambut}. Aksesoris: ${aksesoris}. Pose dan ekspresi: ${pose}. Latar belakang: ${bg}. Pencahayaan: ${lighting}. Gaya kamera: ${kamera}.`;
 } else {
 p = `Buatkan foto yang sangat realistis dan sangat detail. Subjek: ${subject}. ${base ? 'Deskripsi awal: ' + base + '. ' : ''}Baju: ${baju}. Makeup: ${makeup}. Rambut: ${rambut}. Aksesoris: ${aksesoris}. Pose dan ekspresi: ${pose}. Latar belakang: ${bg}. Pencahayaan: ${lighting}. Gaya kamera: ${kamera}.`;
 }
@@ -277,13 +348,13 @@ p += ` Fokus tajam, detail kulit sangat jelas, kualitas tinggi, hasil profesiona
 p = cleanText(p);
 basePrompt = p;
 outputEl.innerText = p;
-statusEl.innerText = 'Selesai, prompt sudah jadi tanpa LLM.';
+statusEl.innerText = 'Selesai, prompt manual sudah jadi.';
 }
 function askChat(){
 const q = document.getElementById('chatInput').value.trim();
 if(!q) return;
 if(!basePrompt){
-outputEl.innerText = 'Generate dulu ya.';
+outputEl.innerText = 'Upload foto dulu ya.';
 return;
 }
 let updated = basePrompt + ` Tambahan dari permintaan kamu: ${q}.`;
