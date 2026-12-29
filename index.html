@@ -7,35 +7,37 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{background:#0a0a0a;color:#fff;min-height:100vh;padding:20px}
-.container{max-width:700px;margin:0 auto}
-header{text-align:center;padding:26px 0}
+.container{max-width:720px;margin:0 auto}
+header{text-align:center;padding:24px 0}
 header h1{font-size:30px;letter-spacing:-1px}
 header p{color:#888;margin-top:8px;font-size:14px}
 .card{background:#151515;border:1px solid #262626;border-radius:20px;padding:20px;margin-bottom:16px}
-.upload{border:2px dashed #333;border-radius:16px;padding:26px;text-align:center;cursor:pointer;display:block}
+.upload{border:2px dashed #333;border-radius:16px;padding:24px;text-align:center;cursor:pointer;display:block}
 .upload img,.upload video{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
 .upload span{color:#888;font-size:14px}
 .upload input{display:none}
 .status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px;word-break:break-word}
 .bar-wrap{width:100%;height:6px;background:#222;border-radius:999px;overflow:hidden;margin-top:8px;display:none}
 .bar{height:100%;width:0%;background:#fff;transition:width .2s}
-.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:150px;color:#e5e5e5}
-.actions{display:flex;gap:10px;margin-top:12px}
+.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.85;font-size:14px;white-space:pre-wrap;min-height:175px;color:#e5e5e5}
+.actions{display:flex;gap:10px;margin-top:12px;position:relative}
 .actions button{flex:1;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px}
 .actions button:last-child{background:#222;color:#fff;border:1px solid #333}
 .mode-row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
 .mode-row select,.mode-row button{background:#1b1b1b;color:#fff;border:1px solid #333;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
-.fix-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-.fix-row select{background:#181818;color:#e5e5e5;border:1px solid #2e2e2e;border-radius:10px;padding:8px 10px;font-size:12px}
+.fix-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.fix-grid select{background:#181818;color:#e5e5e5;border:1px solid #2e2e2e;border-radius:10px;padding:9px 10px;font-size:12px}
 .badge{font-size:12px;color:#9ca3af;margin-left:auto}
-@media(max-width:600px){header h1{font-size:24px}.fix-row{grid-template-columns:1fr}}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:#fff;color:#000;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:600px){header h1{font-size:24px}.fix-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <div class="container">
 <header>
 <h1>PROMPT EXTRACTOR</h1>
-<p>Download model sekali di cache browser, lalu bisa dipakai lagi kapan saja.</p>
+<p>Download model sekali di cache browser, detail lebih kaya & bisa dikoreksi instan.</p>
 </header>
 
 <div class="card">
@@ -64,27 +66,48 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <span class="badge" id="cacheBadge">Cache: mengecek...</span>
 </div>
 
-<div class="fix-row">
+<div class="fix-grid">
 <select id="fixOutfit">
 <option value="auto">Baju: Auto</option>
-<option value="hitam / arang gelap">Baju: Hitam / Gelap</option>
+<option value="hitam pekat / arang">Baju: Hitam / Arang</option>
 <option value="putih / krem terang">Baju: Putih / Krem</option>
 <option value="abu-abu netral">Baju: Abu-abu</option>
 <option value="merah / marun">Baju: Merah / Marun</option>
 <option value="biru">Baju: Biru</option>
 </select>
+<select id="fixStyle">
+<option value="auto">Model Baju: Auto</option>
+<option value="off-shoulder knit bertekstur">Off-Shoulder Knit</option>
+<option value="kaos / t-shirt kasual">Kaos / T-Shirt</option>
+<option value="kemeja / blouse rapi">Kemeja / Blouse</option>
+<option value="hoodie / jaket streetwear">Hoodie / Jaket</option>
+</select>
 <select id="fixAcc">
 <option value="auto">Aksesori: Auto</option>
-<option value="kalung tipis dengan liontin kecil">Aksesori: Kalung & Liontin</option>
-<option value="anting kecil & kalung tipis">Aksesori: Anting & Kalung</option>
-<option value="tanpa aksesori mencolok">Aksesori: Minimalis / Polos</option>
+<option value="kalung rantai tipis dengan liontin kecil">Kalung & Liontin</option>
+<option value="anting kecil & kalung berliontin">Anting & Kalung</option>
+<option value="jam tangan & gelang minimalis">Jam / Gelang</option>
+<option value="tanpa aksesori mencolok">Minimalis / Polos</option>
+</select>
+<select id="fixHair">
+<option value="auto">Rambut: Auto</option>
+<option value="cokelat tua / gelap">Rambut: Cokelat Tua</option>
+<option value="hitam pekat">Rambut: Hitam Pekat</option>
+<option value="cokelat sedang / hangat">Rambut: Cokelat Sedang</option>
+<option value="pirang / highlight">Rambut: Pirang / Highlight</option>
 </select>
 <select id="fixBg">
 <option value="auto">Latar: Auto</option>
-<option value="putih / krem terang">Latar: Terang / Krem</option>
+<option value="putih / krem bersih">Latar: Terang / Krem</option>
 <option value="abu-abu studio">Latar: Studio Abu</option>
 <option value="hitam / gelap">Latar: Gelap</option>
 <option value="outdoor natural">Latar: Outdoor</option>
+</select>
+<select id="fixAngle">
+<option value="auto">Angle: Auto</option>
+<option value="close-up portrait setinggi mata">Close-Up Portrait</option>
+<option value="medium shot dada ke atas">Medium Shot</option>
+<option value="candid sedikit menyamping">Candid Menyamping</option>
 </select>
 </div>
 
@@ -95,6 +118,8 @@ header p{color:#888;margin-top:8px;font-size:14px}
 </div>
 </div>
 </div>
+
+<div class="toast" id="toast">Tersalin</div>
 
 <script type="module">
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
@@ -125,9 +150,14 @@ const outputEl = document.getElementById('output');
 const modeEl = document.getElementById('mode');
 const polishEl = document.getElementById('polish');
 const cacheBadge = document.getElementById('cacheBadge');
+const toastEl = document.getElementById('toast');
+
 const fixOutfit = document.getElementById('fixOutfit');
+const fixStyle = document.getElementById('fixStyle');
 const fixAcc = document.getElementById('fixAcc');
+const fixHair = document.getElementById('fixHair');
 const fixBg = document.getElementById('fixBg');
+const fixAngle = document.getElementById('fixAngle');
 
 dropZone.addEventListener('dragover', e => e.preventDefault());
 dropZone.addEventListener('drop', e => {
@@ -140,19 +170,33 @@ fileInput.addEventListener('change', () => {
   if (f) handleFile(f);
 });
 
+function showToast(msg) {
+  toastEl.innerText = msg;
+  toastEl.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toastEl.classList.remove('show'), 1600);
+}
+
 function median(arr) {
   const s = [...arr].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)] ?? 0;
 }
 
-function rgbToColorName(r, g, b) {
+function rgbToColorName(r, g, b, isHair = false) {
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   const lum = (r + g + b) / 3;
   const sat = max === 0 ? 0 : (max - min) / max;
 
-  if (lum < 58) return 'hitam / arang gelap';
+  if (isHair) {
+    if (lum < 68) return 'hitam pekat';
+    if (lum < 118 && sat < 0.35) return 'cokelat tua / gelap';
+    if (lum < 165 && sat < 0.35) return 'cokelat sedang';
+    if (lum >= 165 && sat < 0.3) return 'pirang / highlight';
+  }
+
+  if (lum < 58) return 'hitam pekat / arang';
   if (lum < 115 && sat < 0.25) return 'abu-abu gelap';
-  if (lum > 218 && sat < 0.18) return 'putih / krem terang';
+  if (lum > 218 && sat < 0.18) return 'putih / krem bersih';
   if (sat < 0.18) return lum > 155 ? 'abu-abu muda / krem' : 'abu-abu netral';
 
   let h = 0;
@@ -169,7 +213,7 @@ function rgbToColorName(r, g, b) {
   return 'ungu';
 }
 
-function sampleRegion(data, w, h, x0, y0, x1, y1) {
+function sampleRegion(data, w, h, x0, y0, x1, y1, isHair = false) {
   const sx0 = Math.max(0, Math.floor(w * x0));
   const sy0 = Math.max(0, Math.floor(h * y0));
   const sx1 = Math.min(w, Math.ceil(w * x1));
@@ -192,7 +236,7 @@ function sampleRegion(data, w, h, x0, y0, x1, y1) {
   if (!n) return { color: 'netral', lum: 128, brightRatio: 0, darkRatio: 0 };
   const r = median(rs), g = median(gs), b = median(bs);
   return {
-    color: rgbToColorName(r, g, b),
+    color: rgbToColorName(r, g, b, isHair),
     lum: Math.round(median(lums)),
     brightRatio: brightHits / n,
     darkRatio: darkHits / n
@@ -211,17 +255,21 @@ function analyzeVisualZones(dataUrl, duration = null) {
       ctx.drawImage(img, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h).data;
 
-      const bgLeft = sampleRegion(data, w, h, 0.04, 0.08, 0.22, 0.72);
-      const bgRight = sampleRegion(data, w, h, 0.78, 0.08, 0.96, 0.72);
-      const hairZone = sampleRegion(data, w, h, 0.26, 0.08, 0.74, 0.42);
-      const neckZone = sampleRegion(data, w, h, 0.36, 0.54, 0.64, 0.72);
-      const outfitZone = sampleRegion(data, w, h, 0.25, 0.72, 0.75, 0.94);
+      const bgLeft = sampleRegion(data, w, h, 0.04, 0.08, 0.20, 0.68);
+      const bgRight = sampleRegion(data, w, h, 0.80, 0.08, 0.96, 0.68);
+      const hairCrown = sampleRegion(data, w, h, 0.34, 0.05, 0.66, 0.24, true);
+      const neckZone = sampleRegion(data, w, h, 0.38, 0.56, 0.62, 0.72);
+      const outfitZone = sampleRegion(data, w, h, 0.28, 0.74, 0.72, 0.95);
 
       const bgBest = bgLeft.lum >= bgRight.lum ? bgLeft : bgRight;
       const hasAccessoryHint = neckZone.brightRatio > 0.08 || neckZone.darkRatio > 0.35;
-      const ratio = img.width > img.height ? 'landscape (16:9)' : img.height > img.width ? 'portrait (4:5 / 9:16)' : 'square (1:1)';
+      const ratio = img.width > img.height ? 'landscape 16:9' : img.height > img.width ? 'portrait 4:5 / 9:16' : 'square 1:1';
       const avgLum = Math.round((bgBest.lum + outfitZone.lum) / 2);
-      const lighting = avgLum > 175 ? 'pencahayaan terang dan lembut' : avgLum < 75 ? 'pencahayaan low-key / gelap dramatis' : 'pencahayaan natural seimbang';
+      const lighting = avgLum > 175
+        ? 'pencahayaan terang dan lembut (soft key light)'
+        : avgLum < 75
+          ? 'pencahayaan low-key dramatis dengan rim light halus'
+          : 'pencahayaan natural seimbang dengan highlight halus di wajah';
 
       resolve({
         width: img.width,
@@ -229,8 +277,7 @@ function analyzeVisualZones(dataUrl, duration = null) {
         ratio,
         duration,
         bgColor: bgBest.color,
-        hairColor: hairZone.color,
-        neckColor: neckZone.color,
+        hairColor: hairCrown.color,
         outfitColor: outfitZone.color,
         hasAccessoryHint,
         lighting
@@ -350,21 +397,30 @@ function cleanPromptText(raw) {
 function buildDetailedLocalPrompt(captionId, isVideo, v) {
   const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
   const outfitColor = fixOutfit.value !== 'auto' ? fixOutfit.value : v.outfitColor;
-  const bgColor = fixBg.value !== 'auto' ? fixBg.value : v.bgColor;
+  const outfitStyle = fixStyle.value !== 'auto' ? fixStyle.value : 'potongan leher/bahu rapi bertekstur halus';
   const accDesc = fixAcc.value !== 'auto'
     ? fixAcc.value
-    : (v.hasAccessoryHint ? `kalung tipis dengan liontin kecil (${v.neckColor}) yang selaras` : 'aksesori minimalis');
+    : (v.hasAccessoryHint ? 'kalung rantai tipis dengan liontin kecil berdetail halus' : 'aksesori minimalis');
+  const hairColor = fixHair.value !== 'auto' ? fixHair.value : v.hairColor;
+  const bgColor = fixBg.value !== 'auto' ? fixBg.value : v.bgColor;
+  const angleDesc = fixAngle.value !== 'auto' ? fixAngle.value : `komposisi ${v.ratio}`;
 
-  const subj = captionId ? `Subjek (${captionId})` : 'Potret subjek utama dengan proporsi wajah terjaga';
-  const outfit = `mengenakan pakaian ${outfitColor} dengan potongan leher/bahu rapi dan tekstur kain terlihat jelas`;
-  const hair = `rambut ${v.hairColor} tertata rapi dengan helai alami`;
-  const bg = `latar belakang ${bgColor} dengan bokeh lembut (shallow depth of field)`;
-  const cam = `komposisi ${v.ratio}, ${v.lighting}, fokus tajam pada mata dan tekstur kulit alami, tanpa filter berlebihan`;
+  const subj = captionId ? `Subjek (${captionId})` : 'Potret subjek utama dengan proporsi wajah dan ekspresi natural terjaga';
+  const detailBlocks = [
+    `${subj} mengenakan ${outfitStyle} berwarna ${outfitColor} dengan serat kain yang terlihat jelas`,
+    `dilengkapi ${accDesc} yang proporsional di area leher/tangan`,
+    `rambut ${hairColor} tertata rapi dengan helai alami dan kilau lembut`,
+    `latar belakang ${bgColor} bersih dengan bokeh halus (shallow depth of field)`,
+    `${angleDesc}, ${v.lighting}, fokus tajam pada mata, riasan tipis natural, tekstur pori kulit realistis, tanpa filter berlebihan`
+  ];
 
   if (isVid) {
-    return `${subj} ${outfit}, dilengkapi ${accDesc}, dan ${hair}. Latar ${bg}. Gerakan subjek halus dan natural, ekspresi konsisten, pergerakan kamera perlahan (slow push-in), ${cam}, kualitas sinematik realistis.`;
+    detailBlocks.push('gerakan subjek halus dan konsisten, pergerakan kamera perlahan (slow push-in / micro pan), kualitas sinematik 24fps');
+  } else {
+    detailBlocks.push('hasil kamera mirrorless/DSLR profesional, warna akurat');
   }
-  return `${subj} ${outfit}, dilengkapi ${accDesc}, dan ${hair}. Latar ${bg}. ${cam}, hasil kamera profesional realistis.`;
+
+  return detailBlocks.join(', ') + '.';
 }
 
 async function expandPrompt(captionId, isVideo, v) {
@@ -372,7 +428,7 @@ async function expandPrompt(captionId, isVideo, v) {
   if (polishEl.value !== 'online' || !navigator.onLine) return localPrompt;
 
   const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
-  const q = `Ubah menjadi 1 paragraf prompt ${isVid ? 'VIDEO' : 'FOTO'} Bahasa Indonesia yang bersih tanpa pembuka, tanpa bullet, tanpa markdown. Pertahankan warna baju, liontin/aksesori, rambut, latar, cahaya, kamera${isVid ? ', dan gerakan' : ''}: ${localPrompt}`;
+  const q = `Perkaya menjadi 1-2 kalimat prompt ${isVid ? 'VIDEO' : 'FOTO'} Bahasa Indonesia yang sangat detail, bersih, tanpa pembuka, tanpa bullet, tanpa markdown. Pertahankan semua atribut ini persis: ${localPrompt}`;
   try {
     const res = await fetchWithTimeout('https://text.pollinations.ai/openai', {
       method: 'POST',
@@ -381,7 +437,7 @@ async function expandPrompt(captionId, isVideo, v) {
         model: 'openai',
         messages: [{ role: 'user', content: q }],
         temperature: 0.3,
-        max_tokens: 320
+        max_tokens: 380
       })
     }, 10000);
     const data = await res.json();
@@ -399,10 +455,11 @@ async function renderFromState() {
   outputEl.innerText = finalPrompt;
 
   const shownOutfit = fixOutfit.value !== 'auto' ? fixOutfit.value : lastVisualInfo.outfitColor;
+  const shownHair = fixHair.value !== 'auto' ? fixHair.value : lastVisualInfo.hairColor;
   const shownBg = fixBg.value !== 'auto' ? fixBg.value : lastVisualInfo.bgColor;
   statusEl.innerText = lastUsedAI
-    ? `Selesai (AI) • Terbaca: ${captionId || lastCaptionEn}`
-    : `Selesai (Lokal) • Latar ${shownBg}, Baju ${shownOutfit}`;
+    ? `Selesai (AI) • Rambut ${shownHair} • Baju ${shownOutfit} • Latar ${shownBg}`
+    : `Selesai (Lokal) • Rambut ${shownHair} • Baju ${shownOutfit} • Latar ${shownBg}`;
 }
 
 async function runPipeline(imageUrl, isVideo, visualInfo) {
@@ -460,7 +517,7 @@ async function handleFile(f) {
   }
 }
 
-[fixOutfit, fixAcc, fixBg, modeEl, polishEl].forEach(el => {
+[fixOutfit, fixStyle, fixAcc, fixHair, fixBg, fixAngle, modeEl, polishEl].forEach(el => {
   el.addEventListener('change', () => {
     if (lastImageUrl) renderFromState();
   });
@@ -474,9 +531,9 @@ document.getElementById('retryBtn').addEventListener('click', () => {
 document.getElementById('copyBtn').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(outputEl.innerText);
-    statusEl.innerText = 'Prompt disalin ke clipboard.';
+    showToast('Prompt tersalin');
   } catch {
-    statusEl.innerText = 'Gagal copy otomatis.';
+    showToast('Gagal copy otomatis');
   }
 });
 
@@ -486,6 +543,7 @@ document.getElementById('downloadBtn').addEventListener('click', () => {
   a.href = URL.createObjectURL(blob);
   a.download = 'prompt.txt';
   a.click();
+  showToast('File prompt.txt diunduh');
 });
 
 updateCacheBadge();
