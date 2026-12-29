@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt Extractor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
+body{background:#0a0a0a;color:#fff;min-height:100vh;padding:20px}
+.container{max-width:900px;margin:0 auto}
+header{text-align:center;padding:30px 0}
+header h1{font-size:32px;letter-spacing:-1px}
+header p{color:#888;margin-top:8px}
+.card{background:#151515;border:1px solid #262626;border-radius:20px;padding:20px;margin-bottom:16px}
+.upload{border:2px dashed #333;border-radius:16px;padding:30px;text-align:center;cursor:pointer;transition:.2s}
+.upload:hover{border-color:#fff}
+.upload img{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
+.upload span{color:#888;font-size:14px}
+.upload input{display:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{font-size:12px;color:#888;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px}
+select,input[type=text]{width:100%;background:#0a0a0a;border:1px solid #333;color:#fff;padding:12px;border-radius:10px;outline:none;font-size:14px}
+select:focus,input:focus{border-color:#fff}
+.full{grid-column:span 2}
+button{width:100%;background:#fff;color:#000;border:none;padding:15px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
+button:active{transform:scale(.98)}
+.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.7;font-size:14px;white-space:pre-wrap;min-height:100px;color:#e5e5e5}
+.actions{display:flex;gap:10px;margin-top:12px}
+.actions button{flex:1}
+.actions button:last-child{background:#222;color:#fff;border:1px solid #333}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.full{grid-column:span 1}header h1{font-size:26px}}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>PROMPT EXTRACTOR</h1>
+<p>Upload foto, generate prompt-nya</p>
+</header>
+
+<div class="card">
+<label class="upload" id="drop">
+<img id="preview">
+<span id="uploadText">Klik untuk upload foto<br>atau drag & drop di sini</span>
+<input type="file" id="file" accept="image/*">
+</label>
+</div>
+
+<div class="card">
+<div class="grid">
+<div>
+<label>Subjek</label>
+<select id="subject">
+<option value="a young man">Cowok Muda</option>
+<option value="a young woman">Cewek Muda</option>
+<option value="a man">Cowok Dewasa</option>
+<option value="a woman">Cewek Dewasa</option>
+<option value="a child">Anak Kecil</option>
+<option value="a couple">Sepasang Kekasih</option>
+<option value="a group of friends">Sekelompok Teman</option>
+<option value="a car">Mobil</option>
+<option value="a motorcycle">Motor</option>
+<option value="a landscape">Pemandangan</option>
+<option value="an animal">Hewan</option>
+<option value="a portrait">Portrait Orang</option>
+</select>
+</div>
+<div>
+<label>Gaya Visual</label>
+<select id="style">
+<option value="ultra realistic, 8k, highly detailed">Realistis</option>
+<option value="cinematic film still, movie quality">Cinematic</option>
+<option value="anime style, studio ghibli">Anime</option>
+<option value="3D render, pixar style">3D Pixar</option>
+<option value="vintage film photo, 90s aesthetic">Vintage 90s</option>
+<option value="editorial fashion photography">Fashion Editorial</option>
+<option value="hyperrealistic, DSLR photo">DSLR Photo</option>
+</select>
+</div>
+<div>
+<label>Angle Kamera</label>
+<select id="angle">
+<option value="close-up portrait">Close Up</option>
+<option value="medium shot, half body">Half Body</option>
+<option value="full body shot">Full Body</option>
+<option value="wide shot, showing environment">Wide Shot</option>
+<option value="low angle shot">Low Angle</option>
+<option value="selfie style">Selfie</option>
+</select>
+</div>
+<div>
+<label>Lighting</label>
+<select id="lighting">
+<option value="natural daylight, soft light">Siang Natural</option>
+<option value="golden hour, warm sunlight">Golden Hour</option>
+<option value="night, city lights, neon">Malam Neon</option>
+<option value="studio lighting, softbox">Studio</option>
+<option value="dramatic lighting, shadows">Dramatic</option>
+<option value="flash photography, direct flash">Flash Kamera</option>
+</select>
+</div>
+<div>
+<label>Mood / Ekspresi</label>
+<select id="mood">
+<option value="confident, cool, looking at camera">Keren / Confident</option>
+<option value="smiling, happy, cheerful">Seneng / Senyum</option>
+<option value="serious, mysterious, intense">Serius / Misterius</option>
+<option value="sad, melancholic, emotional">Sedih</option>
+<option value="funny, silly, playful">Kocak / Lucu</option>
+<option value="elegant, luxurious, premium">Elegan / Mewah</option>
+</select>
+</div>
+<div>
+<label>Latar / Background</label>
+<select id="bg">
+<option value="urban street, city background">Jalanan Kota</option>
+<option value="cafe, aesthetic interior">Cafe</option>
+<option value="nature, rice field, mountain">Alam / Sawah</option>
+<option value="beach, ocean, sunset">Pantai</option>
+<option value="plain studio background">Studio Polos</option>
+<option value="village, indonesian street">Kampung / Jalan Indo</option>
+</select>
+</div>
+<div class="full">
+<label>Detail Tambahan (Opsional)</label>
+<input type="text" id="extra" placeholder="Contoh: pakai jaket hitam, rambut gondrong, bawa kopi">
+</div>
+</div>
+<button onclick="generate()">GENERATE PROMPT</button>
+</div>
+
+<div class="card">
+<label>Hasil Prompt</label>
+<div class="result" id="output">Prompt akan muncul di sini...</div>
+<div class="actions">
+<button onclick="copyPrompt()">Copy Prompt</button>
+<button onclick="downloadPrompt()">Download .txt</button>
+</div>
+</div>
+</div>
+
+<script>
+const file = document.getElementById('file');
+const preview = document.getElementById('preview');
+const uploadText = document.getElementById('uploadText');
+const drop = document.getElementById('drop');
+drop.addEventListener('click', () => file.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); });
+drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
+file.addEventListener('change', () => { if(file.files[0]) readFile(file.files[0]); });
+function readFile(f){
+const r = new FileReader();
+r.onload = e => { preview.src = e.target.result; preview.style.display = 'block'; uploadText.style.display = 'none'; };
+r.readAsDataURL(f);
+}
+function generate(){
+const s = document.getElementById('subject').value;
+const st = document.getElementById('style').value;
+const a = document.getElementById('angle').value;
+const l = document.getElementById('lighting').value;
+const m = document.getElementById('mood').value;
+const b = document.getElementById('bg').value;
+const ex = document.getElementById('extra').value;
+let p = `A photo of ${s}, ${a}, ${m}, ${b}, ${l}, ${st}`;
+if(ex) p += `, ${ex}`;
+p += `, sharp focus, high quality, professional photography`;
+document.getElementById('output').innerText = p;
+}
+function copyPrompt(){
+const t = document.getElementById('output').innerText;
+navigator.clipboard.writeText(t);
+alert('Prompt tersalin!');
+}
+function downloadPrompt(){
+const t = document.getElementById('output').innerText;
+const blob = new Blob([t], {type:'text/plain'});
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'prompt.txt';
+a.click();
+}
+</script>
+</body>
+</html>
