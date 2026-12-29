@@ -8,21 +8,24 @@
 *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{background:#0a0a0a;color:#fff;min-height:100vh;padding:20px}
 .container{max-width:700px;margin:0 auto}
-header{text-align:center;padding:30px 0}
+header{text-align:center;padding:26px 0}
 header h1{font-size:30px;letter-spacing:-1px}
 header p{color:#888;margin-top:8px;font-size:14px}
 .card{background:#151515;border:1px solid #262626;border-radius:20px;padding:20px;margin-bottom:16px}
-.upload{border:2px dashed #333;border-radius:16px;padding:30px;text-align:center;cursor:pointer;display:block}
+.upload{border:2px dashed #333;border-radius:16px;padding:26px;text-align:center;cursor:pointer;display:block}
 .upload img,.upload video{max-width:100%;max-height:320px;border-radius:12px;display:none;margin:0 auto}
 .upload span{color:#888;font-size:14px}
 .upload input{display:none}
 .status{text-align:center;color:#aaa;font-size:13px;margin-top:10px;min-height:18px;word-break:break-word}
-.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:120px;color:#e5e5e5}
+.bar-wrap{width:100%;height:6px;background:#222;border-radius:999px;overflow:hidden;margin-top:8px;display:none}
+.bar{height:100%;width:0%;background:#fff;transition:width .2s}
+.result{background:#111;border:1px solid #333;border-radius:14px;padding:16px;line-height:1.8;font-size:14px;white-space:pre-wrap;min-height:150px;color:#e5e5e5}
 .actions{display:flex;gap:10px;margin-top:12px}
 .actions button{flex:1;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:14px}
 .actions button:last-child{background:#222;color:#fff;border:1px solid #333}
-.mode-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.mode-row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
 .mode-row select,.mode-row button{background:#1b1b1b;color:#fff;border:1px solid #333;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
+.badge{font-size:12px;color:#9ca3af;margin-left:auto}
 @media(max-width:600px){header h1{font-size:24px}}
 </style>
 </head>
@@ -30,7 +33,7 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <div class="container">
 <header>
 <h1>PROMPT EXTRACTOR</h1>
-<p>Upload foto atau video, prompt otomatis keluar. Gratis, tanpa key.</p>
+<p>Download model sekali di cache browser, lalu bisa dipakai lagi kapan saja.</p>
 </header>
 
 <div class="card">
@@ -40,17 +43,23 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <span id="uploadText">Klik untuk upload foto / video</span>
 <input type="file" id="file" accept="image/*,video/*">
 </label>
+<div class="bar-wrap" id="barWrap"><div class="bar" id="bar"></div></div>
 <div class="status" id="status">Siap, silakan upload</div>
 </div>
 
 <div class="card">
 <div class="mode-row">
 <select id="mode">
-<option value="auto">Mode: Otomatis (Foto/Video)</option>
+<option value="auto">Mode: Otomatis</option>
 <option value="photo">Mode: Prompt Foto</option>
 <option value="video">Mode: Prompt Video</option>
 </select>
+<select id="polish">
+<option value="local">Detail Lokal (Instan / Offline)</option>
+<option value="online">Polish Online (Butuh Internet)</option>
+</select>
 <button type="button" id="retryBtn">Generate Ulang</button>
+<span class="badge" id="cacheBadge">Cache: mengecek...</span>
 </div>
 <div class="result" id="output">Prompt akan muncul di sini...</div>
 <div class="actions">
@@ -66,11 +75,14 @@ import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
+const MODEL_ID = 'Xenova/vit-gpt2-image-captioning';
+const CACHE_FLAG_KEY = 'pe_model_cached_v1';
+
 let captioner = null;
 let loadingPromise = null;
 let lastImageUrl = '';
 let lastIsVideo = false;
-let lastMeta = null;
+let lastVisualInfo = null;
 
 const fileInput = document.getElementById('file');
 const dropZone = document.getElementById('drop');
@@ -78,8 +90,12 @@ const previewImg = document.getElementById('previewImg');
 const previewVideo = document.getElementById('previewVideo');
 const uploadText = document.getElementById('uploadText');
 const statusEl = document.getElementById('status');
+const barWrap = document.getElementById('barWrap');
+const barEl = document.getElementById('bar');
 const outputEl = document.getElementById('output');
 const modeEl = document.getElementById('mode');
+const polishEl = document.getElementById('polish');
+const cacheBadge = document.getElementById('cacheBadge');
 
 dropZone.addEventListener('dragover', e => e.preventDefault());
 dropZone.addEventListener('drop', e => {
@@ -92,11 +108,111 @@ fileInput.addEventListener('change', () => {
   if (f) handleFile(f);
 });
 
-function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...options, signal: controller.signal })
-    .finally(() => clearTimeout(timer));
+function rgbToColorName(r, g, b) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const sat = max === 0 ? 0 : (max - min) / max;
+  const lum = (r + g + b) / 3;
+  if (lum < 45) return 'hitam pekat';
+  if (lum > 225 && sat < 0.15) return 'putih bersih';
+  if (sat < 0.16) {
+    if (lum < 110) return 'abu-abu gelap';
+    if (lum < 185) return 'abu-abu';
+    return 'krem terang / off-white';
+  }
+  const hue = (() => {
+    if (max === min) return 0;
+    let h;
+    if (max === r) h = (g - b) / (max - min) + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / (max - min) + 2;
+    else h = (r - g) / (max - min) + 4;
+    return (h * 60) % 360;
+  })();
+  if (hue < 20 || hue >= 340) return lum < 120 ? 'merah marun' : 'merah / coral';
+  if (hue < 45) return lum < 120 ? 'cokelat hangat' : 'peach / krem hangat';
+  if (hue < 70) return 'kuning / emas';
+  if (hue < 165) return 'hijau';
+  if (hue < 255) return 'biru';
+  return 'ungu / magenta';
+}
+
+function sampleRegion(data, w, h, x0, y0, x1, y1) {
+  const sx0 = Math.max(0, Math.floor(w * x0));
+  const sy0 = Math.max(0, Math.floor(h * y0));
+  const sx1 = Math.min(w, Math.ceil(w * x1));
+  const sy1 = Math.min(h, Math.ceil(h * y1));
+  let r = 0, g = 0, b = 0, n = 0, brightHits = 0, darkHits = 0;
+  for (let y = sy0; y < sy1; y++) {
+    for (let x = sx0; x < sx1; x++) {
+      const i = (y * w + x) * 4;
+      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+      r += pr; g += pg; b += pb; n++;
+      const l = (pr + pg + pb) / 3;
+      if (l > 210) brightHits++;
+      if (l < 55) darkHits++;
+    }
+  }
+  if (!n) return { color: 'netral', brightRatio: 0, darkRatio: 0, lum: 128 };
+  r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+  return {
+    color: rgbToColorName(r, g, b),
+    brightRatio: brightHits / n,
+    darkRatio: darkHits / n,
+    lum: Math.round((r + g + b) / 3)
+  };
+}
+
+function analyzeVisualZones(dataUrl, duration = null) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = 160;
+      const h = Math.max(90, Math.round((img.height / img.width) * w));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+
+      const bgLeft = sampleRegion(data, w, h, 0, 0.05, 0.2, 0.75);
+      const bgRight = sampleRegion(data, w, h, 0.8, 0.05, 1, 0.75);
+      const hairZone = sampleRegion(data, w, h, 0.25, 0.05, 0.75, 0.42);
+      const neckZone = sampleRegion(data, w, h, 0.35, 0.52, 0.65, 0.72);
+      const outfitZone = sampleRegion(data, w, h, 0.15, 0.68, 0.85, 0.98);
+
+      const bgColor = bgLeft.lum > bgRight.lum ? bgLeft.color : bgRight.color;
+      const hasAccessoryHint = neckZone.brightRatio > 0.08 || neckZone.darkRatio > 0.35;
+      const ratio = img.width > img.height ? 'landscape (16:9)' : img.height > img.width ? 'portrait (4:5 / 9:16)' : 'square (1:1)';
+      const avgLum = Math.round((bgLeft.lum + bgRight.lum + outfitZone.lum) / 3);
+      const lighting = avgLum > 175 ? 'pencahayaan terang dan lembut' : avgLum < 75 ? 'pencahayaan low-key / gelap dramatis' : 'pencahayaan natural seimbang';
+
+      resolve({
+        width: img.width,
+        height: img.height,
+        ratio,
+        duration,
+        bgColor,
+        hairColor: hairZone.color,
+        neckColor: neckZone.color,
+        outfitColor: outfitZone.color,
+        hasAccessoryHint,
+        lighting
+      });
+    };
+    img.src = dataUrl;
+  });
+}
+
+async function updateCacheBadge() {
+  const flag = localStorage.getItem(CACHE_FLAG_KEY) === '1';
+  let hasCache = flag;
+  if ('caches' in window) {
+    try {
+      const names = await caches.keys();
+      const matched = names.some(n => n.includes('transformers') || n.includes('onnx'));
+      if (matched) hasCache = true;
+    } catch {}
+  }
+  cacheBadge.innerText = hasCache ? 'Cache: siap (sekali download)' : 'Cache: belum ada';
 }
 
 async function loadAI() {
@@ -104,20 +220,33 @@ async function loadAI() {
   if (loadingPromise) return loadingPromise;
 
   loadingPromise = (async () => {
-    statusEl.innerText = 'Menghubungkan ke AI...';
-    const pipe = await pipeline('image-to-text', 'Xenova/vit-gpt2-image-captioning', {
+    barWrap.style.display = 'block';
+    const fileProgress = new Map();
+
+    const pipe = await pipeline('image-to-text', MODEL_ID, {
       progress_callback: (p) => {
-        const name = p.file ? p.file.split('/').pop() : 'model';
+        const key = p.file || p.name || 'model';
         if (p.status === 'progress' && p.total) {
-          const pct = Math.min(100, Math.round((p.loaded / p.total) * 100));
-          statusEl.innerText = `Download ${name}: ${pct}%`;
+          fileProgress.set(key, p.loaded / p.total);
+          const vals = [...fileProgress.values()];
+          const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+          const pct = Math.min(100, Math.round(avg * 100));
+          barEl.style.width = pct + '%';
+          statusEl.innerText = `Download ${key.split('/').pop()}: ${pct}%`;
         } else if (p.status === 'initiate' || p.status === 'download') {
-          statusEl.innerText = `Menyiapkan ${name}...`;
+          statusEl.innerText = `Menyiapkan ${key.split('/').pop()}...`;
+        } else if (p.status === 'done') {
+          fileProgress.set(key, 1);
         }
       }
     });
+
     captioner = pipe;
-    statusEl.innerText = 'AI siap dipakai';
+    barEl.style.width = '100%';
+    localStorage.setItem(CACHE_FLAG_KEY, '1');
+    updateCacheBadge();
+    statusEl.innerText = 'AI siap dipakai (sudah tersimpan di cache)';
+    setTimeout(() => { barWrap.style.display = 'none'; }, 1200);
     return captioner;
   })();
 
@@ -125,32 +254,9 @@ async function loadAI() {
     return await loadingPromise;
   } catch (err) {
     loadingPromise = null;
+    barWrap.style.display = 'none';
     throw err;
   }
-}
-
-function getImageMeta(dataUrl, duration = null) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = 32;
-      c.height = 32;
-      const ctx = c.getContext('2d');
-      ctx.drawImage(img, 0, 0, 32, 32);
-      const data = ctx.getImageData(0, 0, 32, 32).data;
-      let r = 0, g = 0, b = 0, n = data.length / 4;
-      for (let i = 0; i < data.length; i += 4) {
-        r += data[i]; g += data[i + 1]; b += data[i + 2];
-      }
-      r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
-      const brightness = (r + g + b) / 3;
-      const tone = brightness > 175 ? 'cerah/terang' : brightness < 75 ? 'gelap/moody' : 'seimbang';
-      const ratio = img.width > img.height ? 'landscape' : img.height > img.width ? 'portrait' : 'square';
-      resolve({ width: img.width, height: img.height, ratio, tone, rgb: `rgb(${r},${g},${b})`, duration });
-    };
-    img.src = dataUrl;
-  });
 }
 
 function compressForAI(dataUrl) {
@@ -164,8 +270,7 @@ function compressForAI(dataUrl) {
         else { w = Math.round(w * max / h); h = max; }
       }
       const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
+      c.width = w; c.height = h;
       c.getContext('2d').drawImage(img, 0, 0, w, h);
       resolve(c.toDataURL('image/jpeg', 0.8));
     };
@@ -173,57 +278,19 @@ function compressForAI(dataUrl) {
   });
 }
 
-async function handleFile(f) {
-  uploadText.style.display = 'none';
-  statusEl.innerText = 'Membaca file...';
-
-  const objectUrl = URL.createObjectURL(f);
-  if (f.type.startsWith('video')) {
-    previewVideo.src = objectUrl;
-    previewVideo.style.display = 'block';
-    previewImg.style.display = 'none';
-
-    const v = document.createElement('video');
-    v.src = objectUrl;
-    v.muted = true;
-    v.playsInline = true;
-    v.preload = 'metadata';
-
-    v.onloadedmetadata = () => {
-      v.currentTime = Math.min(0.5, Math.max(0.1, (v.duration || 1) * 0.15));
-    };
-    v.onseeked = async () => {
-      const c = document.createElement('canvas');
-      c.width = v.videoWidth || 640;
-      c.height = v.videoHeight || 360;
-      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-      const frameUrl = c.toDataURL('image/jpeg', 0.85);
-      const meta = await getImageMeta(frameUrl, Number((v.duration || 0).toFixed(1)));
-      await runPipeline(frameUrl, true, meta);
-    };
-    v.onerror = () => {
-      statusEl.innerText = 'Gagal membaca frame video, coba file lain.';
-    };
-  } else {
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const dataUrl = e.target.result;
-      previewImg.src = dataUrl;
-      previewImg.style.display = 'block';
-      previewVideo.style.display = 'none';
-      const meta = await getImageMeta(dataUrl, null);
-      await runPipeline(dataUrl, false, meta);
-    };
-    reader.readAsDataURL(f);
-  }
+function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
 }
 
 async function translateToId(textEn) {
+  if (!navigator.onLine) return textEn;
   try {
     const res = await fetchWithTimeout(
       'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(textEn) + '&langpair=en|id',
       {},
-      8000
+      7000
     );
     const data = await res.json();
     const out = data?.responseData?.translatedText;
@@ -233,22 +300,29 @@ async function translateToId(textEn) {
   }
 }
 
-function buildFallbackPrompt(captionId, isVideo, meta) {
+function buildDetailedLocalPrompt(captionId, isVideo, v) {
   const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
-  const subject = captionId || `subjek dengan komposisi ${meta?.ratio || 'natural'}`;
-  const lighting = meta?.tone ? `pencahayaan ${meta.tone}` : 'pencahayaan natural';
+  const subj = captionId ? `berdasarkan deteksi: ${captionId}` : 'potret subjek utama dengan proporsi wajah terjaga';
+  const outfit = `pakaian bernuansa ${v.outfitColor} dengan potongan leher/bahu yang rapi dan tekstur kain terlihat jelas`;
+  const accessory = v.hasAccessoryHint
+    ? `aksesori kalung/liontin tipis di area leher (${v.neckColor}) serta anting kecil yang selaras`
+    : 'aksesori minimal yang tidak berlebihan';
+  const hair = `rambut bernuansa ${v.hairColor} tertata rapi dengan helai alami`;
+  const bg = `latar belakang ${v.bgColor} polos/bersih dengan bokeh lembut (shallow depth of field)`;
+  const cam = `komposisi ${v.ratio}, ${v.lighting}, fokus tajam pada mata dan tekstur kulit alami, tanpa filter berlebihan`;
+
   if (isVid) {
-    return `${subject}, framing ${meta?.ratio || 'portrait'}, ${lighting}, gerakan subjek halus dan natural, pergerakan kamera perlahan (slow pan/push-in), detail tajam, tekstur realistis, kualitas sinematik tinggi.`;
+    return `Prompt Video: ${subj}. Subjek mengenakan ${outfit}, dilengkapi ${accessory}, dan ${hair}. Berada di ${bg}. Gerakan subjek halus dan natural, ekspresi konsisten, pergerakan kamera perlahan (slow push-in / micro pan), ${cam}, kualitas sinematik realistis.`;
   }
-  return `${subject}, framing ${meta?.ratio || 'portrait'}, ${lighting}, detail pakaian dan rambut rapi, ekspresi natural, latar belakang bersih dengan depth of field lembut, foto tajam realistis, kualitas tinggi.`;
+  return `Prompt Foto: ${subj}. Subjek mengenakan ${outfit}, dilengkapi ${accessory}, dan ${hair}. Berada di ${bg}. ${cam}, hasil kamera profesional realistis.`;
 }
 
-async function expandPrompt(captionId, isVideo, meta) {
-  const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
-  const q = isVid
-    ? `Buatkan 1 paragraf PROMPT VIDEO detail dalam Bahasa Indonesia berdasarkan: "${captionId}". Sertakan detail masuk akal (pakaian, rambut, makeup/ekspresi, latar, pencahayaan, kamera, gerakan). Tulis hanya prompt-nya saja.`
-    : `Buatkan 1 paragraf PROMPT FOTO detail dalam Bahasa Indonesia berdasarkan: "${captionId}". Sertakan detail masuk akal (pakaian, rambut, makeup/ekspresi, latar, pencahayaan, kamera). Tulis hanya prompt-nya saja.`;
+async function expandPrompt(captionId, isVideo, v) {
+  const localPrompt = buildDetailedLocalPrompt(captionId, isVideo, v);
+  if (polishEl.value !== 'online' || !navigator.onLine) return localPrompt;
 
+  const isVid = modeEl.value === 'video' || (modeEl.value === 'auto' && isVideo);
+  const q = `Sempurnakan prompt ${isVid ? 'VIDEO' : 'FOTO'} Bahasa Indonesia berikut agar sangat detail (pakaian, liontin/aksesori, rambut, ekspresi, latar belakang, pencahayaan, kamera${isVid ? ', gerakan' : ''}), tanpa mengulang kata: ${localPrompt}`;
   try {
     const res = await fetchWithTimeout('https://text.pollinations.ai/openai', {
       method: 'POST',
@@ -259,59 +333,87 @@ async function expandPrompt(captionId, isVideo, meta) {
         temperature: 0.35,
         max_tokens: 350
       })
-    }, 12000);
+    }, 10000);
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content?.trim();
-    if (text) return text.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
+    return text ? text.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1') : localPrompt;
   } catch {
-    // jatuh ke fallback lokal
+    return localPrompt;
   }
-  return buildFallbackPrompt(captionId, isVid, meta);
 }
 
-async function runPipeline(imageUrl, isVideo, meta) {
+async function runPipeline(imageUrl, isVideo, visualInfo) {
   lastImageUrl = imageUrl;
   lastIsVideo = isVideo;
-  lastMeta = meta;
+  lastVisualInfo = visualInfo;
 
   let captionEn = '';
-  let usedLocalAI = false;
+  let usedAI = false;
 
   try {
     const pipe = await loadAI();
-    statusEl.innerText = 'AI sedang menganalisis gambar...';
+    statusEl.innerText = 'Menganalisis detail foto...';
     const small = await compressForAI(imageUrl);
     const res = await pipe(small);
     captionEn = res?.[0]?.generated_text || '';
-    usedLocalAI = Boolean(captionEn);
+    usedAI = Boolean(captionEn);
   } catch (err) {
-    statusEl.innerText = `AI lokal gagal (${err.message}), pakai mode fallback...`;
+    statusEl.innerText = `AI belum siap (${err.message}), memakai analisis lokal...`;
   }
 
   const captionId = captionEn ? await translateToId(captionEn) : '';
-  statusEl.innerText = 'Menyusun prompt...';
-  const finalPrompt = await expandPrompt(captionId, isVideo, meta);
-
+  const finalPrompt = await expandPrompt(captionId, isVideo, visualInfo);
   outputEl.innerText = finalPrompt;
-  statusEl.innerText = usedLocalAI
-    ? `Selesai (AI lokal) • Terbaca: ${captionId}`
-    : `Selesai (Mode fallback • ${meta?.ratio || 'auto'}, ${meta?.tone || 'normal'})`;
+  statusEl.innerText = usedAI
+    ? `Selesai • Terbaca: ${captionId || captionEn}`
+    : `Selesai (Analisis Lokal) • Latar ${visualInfo.bgColor}, Baju ${visualInfo.outfitColor}`;
+}
+
+async function handleFile(f) {
+  uploadText.style.display = 'none';
+  statusEl.innerText = 'Membaca file...';
+  const objectUrl = URL.createObjectURL(f);
+
+  if (f.type.startsWith('video')) {
+    previewVideo.src = objectUrl;
+    previewVideo.style.display = 'block';
+    previewImg.style.display = 'none';
+    const v = document.createElement('video');
+    v.src = objectUrl; v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    v.onloadedmetadata = () => { v.currentTime = Math.min(0.5, Math.max(0.1, (v.duration || 1) * 0.15)); };
+    v.onseeked = async () => {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth || 640; c.height = v.videoHeight || 360;
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      const frameUrl = c.toDataURL('image/jpeg', 0.85);
+      const info = await analyzeVisualZones(frameUrl, Number((v.duration || 0).toFixed(1)));
+      await runPipeline(frameUrl, true, info);
+    };
+  } else {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const dataUrl = e.target.result;
+      previewImg.src = dataUrl;
+      previewImg.style.display = 'block';
+      previewVideo.style.display = 'none';
+      const info = await analyzeVisualZones(dataUrl, null);
+      await runPipeline(dataUrl, false, info);
+    };
+    reader.readAsDataURL(f);
+  }
 }
 
 document.getElementById('retryBtn').addEventListener('click', () => {
-  if (!lastImageUrl) {
-    statusEl.innerText = 'Upload foto atau video dulu.';
-    return;
-  }
-  runPipeline(lastImageUrl, lastIsVideo, lastMeta);
+  if (!lastImageUrl) return;
+  runPipeline(lastImageUrl, lastIsVideo, lastVisualInfo);
 });
 
 document.getElementById('copyBtn').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(outputEl.innerText);
-    statusEl.innerText = 'Prompt berhasil disalin.';
+    statusEl.innerText = 'Prompt disalin ke clipboard.';
   } catch {
-    statusEl.innerText = 'Gagal menyalin otomatis, blok teks manual.';
+    statusEl.innerText = 'Gagal copy otomatis.';
   }
 });
 
@@ -323,9 +425,9 @@ document.getElementById('downloadBtn').addEventListener('click', () => {
   a.click();
 });
 
-// Preload ringan di background tanpa mematikan alur jika gagal
+updateCacheBadge();
 loadAI().catch(() => {
-  statusEl.innerText = 'Siap upload (AI lokal akan dicoba saat upload).';
+  statusEl.innerText = 'Siap dipakai (fallback lokal aktif).';
 });
 </script>
 </body>
