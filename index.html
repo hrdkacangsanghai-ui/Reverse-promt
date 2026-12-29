@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prompt Extractor</title>
+<script src="https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,sans-serif}
 body{background:#0a0a0a;color:#fff;min-height:100vh;padding:20px}
@@ -28,7 +29,7 @@ header p{color:#888;margin-top:8px;font-size:14px}
 <div class="container">
 <header>
 <h1>PROMPT EXTRACTOR</h1>
-<p>Upload foto atau video, prompt otomatis keluar</p>
+<p>Upload foto atau video, prompt otomatis keluar. Gratis, tanpa key.</p>
 </header>
 <div class="card">
 <label class="upload" id="drop">
@@ -48,9 +49,9 @@ header p{color:#888;margin-top:8px;font-size:14px}
 </div>
 </div>
 <script>
-const DEFAULT_KEY = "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";
 let basePrompt = '';
-let lastImage = '';
+let captioner = null;
+let lastCaption = '';
 const file = document.getElementById('file');
 const previewImg = document.getElementById('previewImg');
 const previewVideo = document.getElementById('previewVideo');
@@ -61,11 +62,18 @@ document.getElementById('drop').addEventListener('click', () => file.click());
 document.getElementById('drop').addEventListener('dragover', e => { e.preventDefault(); });
 document.getElementById('drop').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
 file.addEventListener('change', () => { if(file.files[0]) readFile(file.files[0]); });
+async function loadAI(){
+if(captioner) return captioner;
+statusEl.innerText = 'Memuat AI pertama kali, tunggu 10 detik...';
+captioner = await transformers.pipeline('image-to-text', 'Xenova/vit-gpt2-image-captioning');
+statusEl.innerText = 'AI sudah siap';
+return captioner;
+}
 function compress(dataUrl){
 return new Promise((resolve) => {
 const img = new Image();
 img.onload = () => {
-const max = 800;
+const max = 384;
 let w = img.width;
 let h = img.height;
 if(w > max || h > max){
@@ -75,7 +83,7 @@ const c = document.createElement('canvas');
 c.width = w;
 c.height = h;
 c.getContext('2d').drawImage(img, 0, 0, w, h);
-resolve(c.toDataURL('image/jpeg', 0.75));
+resolve(c.toDataURL('image/jpeg', 0.8));
 };
 img.src = dataUrl;
 });
@@ -84,7 +92,6 @@ async function readFile(f){
 const reader = new FileReader();
 reader.onload = async (e) => {
 const dataUrl = e.target.result;
-lastImage = await compress(dataUrl);
 if(f.type.startsWith('video')){
 previewVideo.src = dataUrl;
 previewVideo.style.display = 'block';
@@ -97,53 +104,60 @@ const canvas = document.createElement('canvas');
 canvas.width = v.videoWidth;
 canvas.height = v.videoHeight;
 canvas.getContext('2d').drawImage(v, 0, 0);
-lastImage = await compress(canvas.toDataURL('image/jpeg'));
-await analyze(true);
+await analyze(canvas.toDataURL('image/jpeg'), true);
 };
 } else {
 previewImg.src = dataUrl;
 previewImg.style.display = 'block';
 previewVideo.style.display = 'none';
-await analyze(false);
+await analyze(dataUrl, false);
 }
 };
 reader.readAsDataURL(f);
 uploadText.style.display = 'none';
 }
-async function analyze(isVideo){
-if(DEFAULT_KEY === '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' || !DEFAULT_KEY){
-statusEl.innerText = 'Key belum diisi pemilik web';
-return;
-}
-statusEl.innerText = 'AI sedang melihat foto kamu...';
-const promptText = isVideo
-? 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Tulis SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA, GERAKAN VIDEO. Lalu baris terakhir buat PROMPT VIDEO lengkap Bahasa Indonesia.'
-: 'Analisa foto ini sangat detail dalam Bahasa Indonesia. Tulis SUBJEK, BAJU (jenis warna bahan), RAMBUT, MAKEUP, AKSESORIS, POSE, BACKGROUND, LIGHTING, KAMERA. Lalu baris terakhir buat PROMPT FOTO lengkap Bahasa Indonesia.';
+async function translateToId(text){
 try{
-const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+const res = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=en|id');
+const data = await res.json();
+return data.responseData.translatedText;
+} catch(e){
+return text;
+}
+}
+async function expandPrompt(captionId, isVideo){
+try{
+const q = isVideo
+? 'Buatkan PROMPT VIDEO detail Bahasa Indonesia dari deskripsi ini: ' + captionId + '. Tambahkan detail masuk akal: baju, rambut, makeup, aksesoris, pose, background, lighting, kamera, gerakan video. Tulis hanya promptnya, jangan ulang-ulang kata.'
+: 'Buatkan PROMPT FOTO detail Bahasa Indonesia dari deskripsi ini: ' + captionId + '. Tambahkan detail masuk akal: baju, rambut, makeup, aksesoris, pose, background, lighting, kamera. Tulis hanya promptnya, jangan ulang-ulang kata.';
+const res = await fetch('https://text.pollinations.ai/openai', {
 method: 'POST',
-headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + DEFAULT_KEY },
-body: JSON.stringify({
-model: 'meta-llama/llama-4-maverick-17b-128e-instruct',
-messages: [{ role: 'user', content: [{ type: 'text', text: promptText }, { type: 'image_url', image_url: { url: lastImage } }] }],
-temperature: 0.2,
-max_tokens: 1500
-})
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ model: 'openai', messages: [{ role: 'user', content: q }], temperature: 0.3, max_tokens: 400 })
 });
 const data = await res.json();
-if(data.error){
-statusEl.innerText = 'Gagal, coba lagi sebentar.';
-return;
-}
-const text = data.choices[0].message.content;
-const lines = text.split('\n');
-let promptLine = lines.filter(l => l.toLowerCase().includes('prompt')).join(' ');
-if(!promptLine) promptLine = text;
-basePrompt = promptLine.replace(/PROMPT.*?:/i, '').trim() || text;
-outputEl.innerText = basePrompt;
-statusEl.innerText = 'Selesai!';
+if(data.choices) return data.choices[0].message.content;
+throw new Error('err');
 } catch(e){
-statusEl.innerText = 'Gagal, coba upload lagi.';
+if(isVideo) return 'Buatkan video yang sangat realistis dan sangat detail yang menampilkan ' + captionId + ', gerakan natural, kamera bergerak perlahan, pencahayaan bagus, kualitas tinggi.';
+return 'Buatkan foto yang sangat realistis dan sangat detail yang menampilkan ' + captionId + ', pencahayaan bagus, fokus tajam, kualitas tinggi.';
+}
+}
+async function analyze(imageUrl, isVideo){
+try{
+statusEl.innerText = 'AI di HP kamu sedang melihat foto...';
+const pipe = await loadAI();
+const small = await compress(imageUrl);
+const result = await pipe(small);
+const captionEn = result[0].generated_text;
+lastCaption = await translateToId(captionEn);
+statusEl.innerText = 'Membuat prompt detail...';
+basePrompt = await expandPrompt(lastCaption, isVideo);
+basePrompt = basePrompt.replace(/\b(\w+)(\s+\1\b){2,}/gi, '$1');
+outputEl.innerText = basePrompt;
+statusEl.innerText = 'Selesai! Terbaca: ' + lastCaption;
+} catch(e){
+statusEl.innerText = 'Gagal: ' + e.message + ', coba upload lagi';
 }
 }
 function copyPrompt(){
@@ -157,6 +171,7 @@ a.href = URL.createObjectURL(blob);
 a.download = 'prompt.txt';
 a.click();
 }
+loadAI();
 </script>
 </body>
 </html>
