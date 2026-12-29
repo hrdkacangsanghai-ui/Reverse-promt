@@ -27,11 +27,13 @@ body{background:#0b1218;color:#e6edf3;min-height:100vh;padding:18px}
 .btn:disabled{opacity:.65;cursor:not-allowed}
 .btn.secondary{background:#1b2b38;border-color:#314b5e;color:#e6edf3;margin-top:8px}
 .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.gen-controls{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:10px}
+.gen-controls select{background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px}
 textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px;line-height:1.75;min-height:130px}
 .preview-box{margin-top:12px;background:#0e171e;border:1px solid #263a4a;border-radius:14px;min-height:240px;display:flex;align-items:center;justify-content:center;color:#8fa3b5;font-size:13px;overflow:hidden;padding:10px;text-align:center}
 .preview-box img{max-width:100%;max-height:420px;border-radius:10px;display:none}
 .note{color:#8fa3b5;font-size:12px;margin-top:8px;text-align:center}
-@media(max-width:560px){.grid,.row-actions{grid-template-columns:1fr}}
+@media(max-width:560px){.grid,.row-actions,.gen-controls{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -94,11 +96,16 @@ textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a
     </div>
     <div class="card">
       <textarea id="promptGen" placeholder="Tempelkan hasil deskripsi di sini, atau tulis prompt custom Anda..."></textarea>
-      <div class="row-actions" style="margin-top:10px">
-        <select id="genSize" style="background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px">
+      <div class="gen-controls">
+        <select id="genSize">
           <option value="768x1024">Portrait (768x1024)</option>
           <option value="1024x1024">Square (1024x1024)</option>
           <option value="1024x768">Landscape (1024x768)</option>
+        </select>
+        <select id="genPreset">
+          <option value="realistic">Gaya: Realistis Kamera</option>
+          <option value="editorial">Gaya: Studio Editorial</option>
+          <option value="cinematic">Gaya: Sinematik</option>
         </select>
         <button class="btn" id="btnGen">Generate Gambar</button>
       </div>
@@ -109,7 +116,7 @@ textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a
         <img id="genResult" alt="Hasil">
       </div>
       <button class="btn secondary" id="btnDownloadImg" style="display:none">Download Gambar</button>
-      <div class="note">Endpoint publik gratis: jika sedang sibuk/timeout, coba klik Generate ulang.</div>
+      <div class="note">Catatan: text-to-image publik tidak mengunci identitas wajah 100% seperti foto asli; jika sedang sibuk, klik Generate ulang.</div>
     </div>
   </section>
 </div>
@@ -244,6 +251,14 @@ function resolveLighting(bgText, defaultTone) {
   return defaultTone;
 }
 
+function normalizePromptConflict(raw) {
+  let out = raw.trim();
+  if (/terang|putih|krem|cerah/i.test(out)) {
+    out = out.replace(/pencahayaan low-key dramatis/gi, 'pencahayaan natural terang dan lembut');
+  }
+  return out;
+}
+
 function buildDetailedPrompt(meta, mode) {
   const outfit = document.getElementById('inpOutfit').value.trim()
     || `pakaian bernuansa ${meta.outfitColor} dengan potongan leher/bahu rapi dan tekstur kain terlihat jelas`;
@@ -272,16 +287,32 @@ function buildDetailedPrompt(meta, mode) {
   } else {
     base.push('hasil kamera profesional, warna akurat');
   }
-  return base.join(', ') + '.';
+  return normalizePromptConflict(base.join(', ') + '.');
 }
 
 async function callVisionAPI(dataUrl, meta, mode) {
   return buildDetailedPrompt(meta, mode);
 }
 
-async function callImageAPI(prompt, width, height) {
+function getPresetGuard(preset) {
+  if (preset === 'editorial') {
+    return ', high-fashion editorial portrait photography, crisp 85mm lens, clean studio backdrop, natural skin pores, no illustration, no anime, no 3d render, no watermark, no text';
+  }
+  if (preset === 'cinematic') {
+    return ', cinematic film still photography, 35mm lens, natural color grading, realistic skin texture, no illustration, no anime, no 3d render, no watermark, no text';
+  }
+  return ', candid smartphone/DSLR portrait photography, natural skin pores, sharp eye focus, authentic fabric and jewelry detail, no illustration, no anime, no 3d render, no watermark, no text';
+}
+
+async function callImageAPI(prompt, width, height, preset) {
   const seed = Math.floor(Math.random() * 1000000);
-  const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + `?width=${width}&height=${height}&seed=${seed}&nologo=true`;
+  const cleaned = normalizePromptConflict(prompt);
+  const finalPrompt = `${cleaned}${getPresetGuard(preset)}`;
+  const url =
+    'https://image.pollinations.ai/prompt/' +
+    encodeURIComponent(finalPrompt) +
+    `?width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=false`;
+
   return new Promise((resolve, reject) => {
     const testImg = new Image();
     const timer = setTimeout(() => reject(new Error('Timeout memuat gambar')), 25000);
@@ -342,6 +373,7 @@ document.getElementById('btnSendGen').addEventListener('click', () => {
 document.getElementById('btnGen').addEventListener('click', async () => {
   const p = document.getElementById('promptGen').value.trim();
   const [w, h] = document.getElementById('genSize').value.split('x').map(Number);
+  const preset = document.getElementById('genPreset').value;
   const ph = document.getElementById('genPlaceholder');
   const outImg = document.getElementById('genResult');
   const btn = document.getElementById('btnGen');
@@ -363,7 +395,7 @@ document.getElementById('btnGen').addEventListener('click', async () => {
   ph.innerText = 'Sedang membuat gambar...';
 
   try {
-    const imgUrl = await callImageAPI(p, w, h);
+    const imgUrl = await callImageAPI(p, w, h, preset);
     lastGeneratedUrl = imgUrl;
     outImg.src = imgUrl;
     outImg.style.display = 'block';
