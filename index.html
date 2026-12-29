@@ -24,11 +24,12 @@ body{background:#0b1218;color:#e6edf3;min-height:100vh;padding:18px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .grid input,.grid select{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:10px;padding:10px;font-size:12px}
 .btn{width:100%;background:#1f6f4a;color:#ecfdf5;border:1px solid #34d399;border-radius:12px;padding:13px;font-weight:700;font-size:14px;cursor:pointer}
+.btn:disabled{opacity:.65;cursor:not-allowed}
 .btn.secondary{background:#1b2b38;border-color:#314b5e;color:#e6edf3;margin-top:8px}
 .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px;line-height:1.75;min-height:130px}
-.preview-box{margin-top:12px;background:#0e171e;border:1px solid #263a4a;border-radius:14px;min-height:240px;display:flex;align-items:center;justify-content:center;color:#8fa3b5;font-size:13px;overflow:hidden}
-.preview-box img{max-width:100%;max-height:360px;display:none}
+.preview-box{margin-top:12px;background:#0e171e;border:1px solid #263a4a;border-radius:14px;min-height:240px;display:flex;align-items:center;justify-content:center;color:#8fa3b5;font-size:13px;overflow:hidden;padding:10px;text-align:center}
+.preview-box img{max-width:100%;max-height:420px;border-radius:10px;display:none}
 .note{color:#8fa3b5;font-size:12px;margin-top:8px;text-align:center}
 @media(max-width:560px){.grid,.row-actions{grid-template-columns:1fr}}
 </style>
@@ -62,7 +63,7 @@ textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a
           <option value="foto">Output: Prompt Foto</option>
           <option value="video">Output: Prompt Video</option>
         </select>
-        <input id="inpOutfit" placeholder="Baju (opsional, mis: off-shoulder hitam)">
+        <input id="inpOutfit" placeholder="Baju (mis: off-shoulder hitam)">
         <input id="inpAcc" placeholder="Aksesori (mis: kalung liontin semanggi)">
         <input id="inpHair" placeholder="Rambut (mis: bob cokelat tua)">
         <input id="inpMakeup" placeholder="Makeup (mis: natural dewy, lip tint)">
@@ -93,14 +94,22 @@ textarea,.box{width:100%;background:#0e171e;color:#e6edf3;border:1px solid #263a
     </div>
     <div class="card">
       <textarea id="promptGen" placeholder="Tempelkan hasil deskripsi di sini, atau tulis prompt custom Anda..."></textarea>
-      <button class="btn" id="btnGen" style="margin-top:10px">Generate Gambar</button>
+      <div class="row-actions" style="margin-top:10px">
+        <select id="genSize" style="background:#0e171e;color:#e6edf3;border:1px solid #263a4a;border-radius:12px;padding:12px;font-size:13px">
+          <option value="768x1024">Portrait (768x1024)</option>
+          <option value="1024x1024">Square (1024x1024)</option>
+          <option value="1024x768">Landscape (1024x768)</option>
+        </select>
+        <button class="btn" id="btnGen">Generate Gambar</button>
+      </div>
     </div>
     <div class="card">
       <div class="preview-box" id="genBox">
         <span id="genPlaceholder">Hasil gambar akan muncul di sini</span>
         <img id="genResult" alt="Hasil">
       </div>
-      <div class="note">Mode statis GitHub Pages: hubungkan endpoint worker Anda di fungsi <code>callVisionAPI</code> / <code>callImageAPI</code>.</div>
+      <button class="btn secondary" id="btnDownloadImg" style="display:none">Download Gambar</button>
+      <div class="note">Endpoint publik gratis: jika sedang sibuk/timeout, coba klik Generate ulang.</div>
     </div>
   </section>
 </div>
@@ -116,6 +125,7 @@ tabs.forEach(t => t.addEventListener('click', () => {
 
 let currentDataUrl = '';
 let lastMeta = null;
+let lastGeneratedUrl = '';
 
 function bindUpload(inputId, imgId, textId, onLoaded) {
   const inp = document.getElementById(inputId);
@@ -228,6 +238,12 @@ function inspectDetailed(url) {
   });
 }
 
+function resolveLighting(bgText, defaultTone) {
+  if (/terang|putih|krem|siang|cerah/i.test(bgText)) return 'pencahayaan natural terang dan lembut';
+  if (/gelap|hitam|malam|neon|studio gelap/i.test(bgText)) return 'pencahayaan low-key dramatis';
+  return defaultTone;
+}
+
 function buildDetailedPrompt(meta, mode) {
   const outfit = document.getElementById('inpOutfit').value.trim()
     || `pakaian bernuansa ${meta.outfitColor} dengan potongan leher/bahu rapi dan tekstur kain terlihat jelas`;
@@ -239,6 +255,7 @@ function buildDetailedPrompt(meta, mode) {
     || 'makeup natural dewy, alis rapi, perona pipi lembut, dan warna bibir halus';
   const bg = document.getElementById('inpBg').value.trim()
     || `latar belakang ${meta.bgColor} bersih dengan bokeh lembut (shallow depth of field)`;
+  const lighting = resolveLighting(bg, meta.tone);
 
   const base = [
     `Subjek potret dengan komposisi ${meta.ratio}, fokus tajam pada mata dan ekspresi natural`,
@@ -247,7 +264,7 @@ function buildDetailedPrompt(meta, mode) {
     `tatanan ${hair}`,
     `riasan ${makeup}`,
     `berada di ${bg}`,
-    `${meta.tone}, tekstur pori kulit realistis, tanpa filter berlebihan`
+    `${lighting}, tekstur pori kulit realistis, tanpa filter berlebihan`
   ];
 
   if (mode === 'video') {
@@ -259,12 +276,31 @@ function buildDetailedPrompt(meta, mode) {
 }
 
 async function callVisionAPI(dataUrl, meta, mode) {
-  // Ganti bagian ini jika nanti menghubungkan Worker / endpoint multimodal kamu sendiri
   return buildDetailedPrompt(meta, mode);
+}
+
+async function callImageAPI(prompt, width, height) {
+  const seed = Math.floor(Math.random() * 1000000);
+  const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + `?width=${width}&height=${height}&seed=${seed}&nologo=true`;
+  return new Promise((resolve, reject) => {
+    const testImg = new Image();
+    const timer = setTimeout(() => reject(new Error('Timeout memuat gambar')), 25000);
+    testImg.onload = () => {
+      clearTimeout(timer);
+      resolve(url);
+    };
+    testImg.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('Endpoint gambar gagal dimuat'));
+    };
+    testImg.src = url;
+  });
 }
 
 const btnAnalyze = document.getElementById('btnAnalyze');
 const outDesc = document.getElementById('outDesc');
+const btnCopy = document.getElementById('btnCopy');
+const btnDownloadImg = document.getElementById('btnDownloadImg');
 
 btnAnalyze.addEventListener('click', async () => {
   if (!currentDataUrl) {
@@ -284,7 +320,7 @@ btnAnalyze.addEventListener('click', async () => {
   }
 });
 
-document.getElementById('btnCopy').addEventListener('click', async () => {
+btnCopy.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(outDesc.innerText);
     btnCopy.innerText = 'Tersalin!';
@@ -303,14 +339,51 @@ document.getElementById('btnSendGen').addEventListener('click', () => {
   document.querySelector('[data-tab="gen"]').click();
 });
 
-document.getElementById('btnGen').addEventListener('click', () => {
+document.getElementById('btnGen').addEventListener('click', async () => {
   const p = document.getElementById('promptGen').value.trim();
+  const [w, h] = document.getElementById('genSize').value.split('x').map(Number);
   const ph = document.getElementById('genPlaceholder');
+  const outImg = document.getElementById('genResult');
+  const btn = document.getElementById('btnGen');
+
   if (!p) {
+    ph.style.display = 'block';
+    outImg.style.display = 'none';
+    btnDownloadImg.style.display = 'none';
     ph.innerText = 'Isi prompt terlebih dahulu.';
     return;
   }
-  ph.innerText = 'Hubungkan endpoint generate gambar di callImageAPI() untuk merender hasil.';
+
+  const prev = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = 'Generating...';
+  ph.style.display = 'block';
+  outImg.style.display = 'none';
+  btnDownloadImg.style.display = 'none';
+  ph.innerText = 'Sedang membuat gambar...';
+
+  try {
+    const imgUrl = await callImageAPI(p, w, h);
+    lastGeneratedUrl = imgUrl;
+    outImg.src = imgUrl;
+    outImg.style.display = 'block';
+    ph.style.display = 'none';
+    btnDownloadImg.style.display = 'block';
+  } catch (err) {
+    ph.innerText = `Gagal generate (${err.message}). Coba lagi beberapa saat.`;
+  } finally {
+    btn.disabled = false;
+    btn.innerText = prev;
+  }
+});
+
+btnDownloadImg.addEventListener('click', () => {
+  if (!lastGeneratedUrl) return;
+  const a = document.createElement('a');
+  a.href = lastGeneratedUrl;
+  a.target = '_blank';
+  a.download = 'generated-image.jpg';
+  a.click();
 });
 </script>
 </body>
